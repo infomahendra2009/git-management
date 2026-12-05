@@ -48,6 +48,18 @@ export default function AttemptAnswerHistory({ attemptId, endpoint, onBack }) {
   const correctCount = history.correctAnswersVisible
     ? history.questions.filter((question) => question.isCorrect === true).length
     : null;
+  const incorrectCount = history.correctAnswersVisible
+    ? history.questions.filter((question) => question.answered && question.isCorrect === false).length
+    : null;
+  const unansweredCount = history.questions.filter((question) => !question.answered).length;
+  const questionTabs = [
+    { id: 'all', label: 'All questions', count: history.questions.length },
+    ...(history.correctAnswersVisible ? [
+      { id: 'correct', label: 'Correct', count: correctCount },
+      { id: 'incorrect', label: 'Incorrect', count: incorrectCount },
+    ] : []),
+    { id: 'unanswered', label: 'Not answered', count: unansweredCount },
+  ];
   const durationLabel = history.timeTakenSeconds === null
     ? '—'
     : `${Math.floor(history.timeTakenSeconds / 60)}m ${history.timeTakenSeconds % 60}s`;
@@ -74,30 +86,42 @@ export default function AttemptAnswerHistory({ attemptId, endpoint, onBack }) {
       </div>
 
       <div className="card">
-        <div className="row attempt-answer-tools">
+        <div className="attempt-answer-tools">
           <div>
-            <label htmlFor="attempt-question-filter">Filter questions</label>
-            <select id="attempt-question-filter" value={questionFilter} onChange={(event) => setQuestionFilter(event.target.value)}>
-              <option value="all">All questions</option>
-              {history.correctAnswersVisible && <>
-                <option value="correct">Correct answers</option>
-                <option value="incorrect">Incorrect answers</option>
-              </>}
-              <option value="unanswered">Not answered</option>
-            </select>
+            <h2>Question review</h2>
+            <p className="muted">Filter this attempt by answer status.</p>
           </div>
           <span className="muted">Showing {questions.length} of {history.questions.length} questions</span>
+        </div>
+        <div className="attempt-question-tabs" role="group" aria-label="Filter questions">
+          {questionTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`attempt-question-tab ${questionFilter === tab.id ? 'active' : ''}`}
+              aria-pressed={questionFilter === tab.id}
+              onClick={() => setQuestionFilter(tab.id)}
+            >
+              <span>{tab.label}</span>
+              <span className="attempt-question-count">{tab.count}</span>
+            </button>
+          ))}
         </div>
         {!history.correctAnswersVisible && (
           <p className="muted answer-visibility-note">Correct answers are hidden for this quiz.</p>
         )}
         {questions.length === 0
-          ? <p className="muted">No questions match this filter.</p>
-          : questions.map((question) => {
+          ? <p className="muted attempt-empty-filter">No questions match this filter.</p>
+          : <div className="attempt-question-list">{questions.map((question) => {
             const status = questionStatus(question, history.correctAnswersVisible);
             const submittedText = question.answerText || question.selectedOptions.map((option) => option.text || 'Image option').join(', ');
+            const resultClass = question.isCorrect === true
+              ? 'question-result-correct'
+              : question.isCorrect === false
+                ? 'question-result-incorrect'
+                : '';
             return (
-              <article className="attempt-answer-item" key={question.position}>
+              <article className={`attempt-answer-item ${resultClass}`} key={question.position}>
                 <div className="attempt-question-title">
                   <strong>Question {question.position}: {question.text}</strong>
                   <span className={`answer-status ${status.className}`}>{status.label}</span>
@@ -125,7 +149,7 @@ export default function AttemptAnswerHistory({ attemptId, endpoint, onBack }) {
                 </div>
               </article>
             );
-          })}
+          })}</div>}
       </div>
     </section>
   );

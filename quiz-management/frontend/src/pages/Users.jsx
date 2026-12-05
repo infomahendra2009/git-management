@@ -9,6 +9,8 @@ export default function Users({ canManage, currentUserId }) {
   const [classes, setClasses] = useState([]);
   const [q, setQ] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [classFilter, setClassFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [form, setForm] = useState(empty);
   const [classId, setClassId] = useState('');
   const [csvFile, setCsvFile] = useState(null);
@@ -23,6 +25,9 @@ export default function Users({ canManage, currentUserId }) {
   const [notice, setNotice] = useState('');
   const [resetTarget, setResetTarget] = useState(null);
   const [resetBusy, setResetBusy] = useState(false);
+  const [deleteTargets, setDeleteTargets] = useState(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const confirmResetRef = useRef(null);
 
   useEffect(() => {
@@ -39,13 +44,14 @@ export default function Users({ canManage, currentUserId }) {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (roleFilter) params.set('role', roleFilter);
+    if (classFilter) params.set('classId', classFilter);
+    if (statusFilter) params.set('status', statusFilter);
     try { setUsers((await api(`/users?${params}`)).users); setSelectedIds([]); } catch (e) { setErr(e.message); }
   };
-  useEffect(() => { load(); }, [roleFilter]);
+  useEffect(() => { load(); }, [roleFilter, classFilter, statusFilter]);
   useEffect(() => {
-    if (!canManage) return;
     api('/classes').then((result) => setClasses(result.classes || [])).catch((e) => setErr(e.message));
-  }, [canManage]);
+  }, []);
 
   const create = async (e) => {
     e.preventDefault(); setErr(''); setNotice('');
@@ -111,6 +117,40 @@ export default function Users({ canManage, currentUserId }) {
       setSelectedIds([]);
       load();
     } catch (error) { setErr(error.message); }
+  };
+
+  const openDeleteConfirmation = (targets) => {
+    if (!targets.length) return;
+    setErr('');
+    setNotice('');
+    setDeleteConfirmation('');
+    setDeleteTargets(targets);
+  };
+
+  const deleteUsers = async () => {
+    if (!deleteTargets?.length || deleteConfirmation !== 'DELETE' || deleteBusy) return;
+    setErr('');
+    setDeleteBusy(true);
+    try {
+      const userIds = deleteTargets.map((user) => user.id);
+      const result = userIds.length === 1
+        ? await api(`/users/${userIds[0]}`, { method: 'DELETE' })
+        : await api('/users/bulk-delete', { method: 'POST', body: { userIds } });
+      setNotice(
+        `Deleted ${result.deletedUsers} user${result.deletedUsers === 1 ? '' : 's'}, `
+        + `${result.deletedAttempts} attempt(s), ${result.deletedQuizzes} quiz(zes), `
+        + `${result.deletedClasses} class(es), and ${result.deletedQuestions} question(s). `
+        + `${result.retainedMedia} image(s) used by surviving content were kept.`
+      );
+      setDeleteTargets(null);
+      setDeleteConfirmation('');
+      setSelectedIds([]);
+      await load();
+    } catch (error) {
+      setErr(error.message);
+    } finally {
+      setDeleteBusy(false);
+    }
   };
 
   const saveEdit = async (e) => {
@@ -243,7 +283,7 @@ export default function Users({ canManage, currentUserId }) {
       )}
 
       <div className="card">
-        <div className="row">
+        <div className="row users-search-filters">
           <input placeholder="Search name, email, phone, ID" value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && load()} />
           {canManage && (
@@ -254,14 +294,25 @@ export default function Users({ canManage, currentUserId }) {
               <option value="STUDENT">Student</option>
             </select>
           )}
-          <button onClick={load}>Search</button>
+          <select aria-label="Filter by class" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
+            <option value="">All classes</option>
+            {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <select aria-label="Filter by account status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="disabled">Disabled</option>
+            <option value="locked">Locked</option>
+          </select>
+          <button type="button" onClick={load}>Search</button>
         </div>
 
         {canManage && (
           <div className="row" style={{ marginTop: 12 }}>
             <span className="muted">{selectedIds.length} selected</span>
-            <button type="button" disabled={!selectedIds.length} onClick={() => updateSelectedStatus(true)}>Activate selected</button>
-            <button type="button" className="danger" disabled={!selectedIds.length} onClick={() => updateSelectedStatus(false)}>Deactivate selected</button>
+            <ActionButton icon="activate" tooltip="Activate all selected users" type="button" disabled={!selectedIds.length} onClick={() => updateSelectedStatus(true)}>Activate selected</ActionButton>
+            <ActionButton icon="deactivate" tooltip="Deactivate all selected users" type="button" className="danger" disabled={!selectedIds.length} onClick={() => updateSelectedStatus(false)}>Deactivate selected</ActionButton>
+            <ActionButton icon="delete" tooltip="Permanently delete all selected users and their related records" type="button" className="danger" disabled={!selectedIds.length || deleteBusy} onClick={() => openDeleteConfirmation(users.filter((user) => selectedIds.includes(user.id)))}>Delete selected</ActionButton>
           </div>
         )}
 
@@ -279,11 +330,18 @@ export default function Users({ canManage, currentUserId }) {
                   <td><span className={`badge ${u.isActive ? '' : 'off'}`}>{u.isActive ? 'Active' : 'Disabled'}</span>{u.lockedUntil && new Date(u.lockedUntil) > new Date() && <span className="badge off" style={{ marginLeft: 6 }}>Locked</span>}</td>
                   {canManage && (
                     <td>
-                      <div className="row">
-                        <ActionButton icon="edit" className="secondary" onClick={() => { setEditTarget(u); setEditForm({ name: u.name, phone: u.phone || '' }); }}>Edit details</ActionButton>
-                        <button className="secondary" onClick={() => { setErr(''); setResetTarget(u); }}>Reset pw</button>
-                        {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <button onClick={() => unlock(u)}>Unlock</button>}
-                        <button className={u.isActive ? 'danger' : ''} disabled={u.id === currentUserId} onClick={() => toggle(u)}>{u.isActive ? 'Disable' : 'Enable'}</button>
+                      <div className="user-row-actions">
+                        <ActionButton icon="edit" className="secondary small user-row-action" tooltip={`Edit details for ${u.name}`} onClick={() => { setEditTarget(u); setEditForm({ name: u.name, phone: u.phone || '' }); }}>Edit</ActionButton>
+                        <ActionButton icon="password" className="secondary small user-row-action" tooltip={`Reset password for ${u.name}`} onClick={() => { setErr(''); setResetTarget(u); }}>Reset pw</ActionButton>
+                        {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <ActionButton icon="unlock" className="secondary small user-row-action" tooltip={`Unlock ${u.name}`} onClick={() => unlock(u)}>Unlock</ActionButton>}
+                        <ActionButton
+                          icon={u.isActive ? 'deactivate' : 'activate'}
+                          className={`${u.isActive ? 'danger' : ''} small user-row-action`}
+                          tooltip={u.id === currentUserId ? 'You cannot change your own account status' : `${u.isActive ? 'Disable' : 'Enable'} ${u.name}`}
+                          disabled={u.id === currentUserId}
+                          onClick={() => toggle(u)}
+                        >{u.isActive ? 'Disable' : 'Enable'}</ActionButton>
+                        <ActionButton icon="delete" className="danger small user-row-action" tooltip={`Permanently delete ${u.name} and related records`} onClick={() => openDeleteConfirmation([u])}>Delete</ActionButton>
                       </div>
                     </td>
                   )}
@@ -294,6 +352,54 @@ export default function Users({ canManage, currentUserId }) {
           </table>
         </div>
       </div>
+
+      {deleteTargets && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-slate-950/55 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deleteBusy) setDeleteTargets(null);
+          }}
+        >
+          <section
+            aria-labelledby="delete-users-title"
+            aria-describedby="delete-users-description"
+            aria-modal="true"
+            className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            role="dialog"
+            tabIndex={-1}
+          >
+            <div className="mb-4 grid h-12 w-12 place-items-center rounded-xl bg-red-100 text-xl text-red-700 dark:bg-red-950 dark:text-red-300" aria-hidden="true">!</div>
+            <h2 className="mb-2 text-xl font-bold" id="delete-users-title">
+              Permanently delete {deleteTargets.length} user{deleteTargets.length === 1 ? '' : 's'}?
+            </h2>
+            <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+              {deleteTargets.slice(0, 5).map((user) => `${user.name} (${user.userCode})`).join(', ')}
+              {deleteTargets.length > 5 ? ` and ${deleteTargets.length - 5} more` : ''}
+            </p>
+            <p className="mb-5 text-sm leading-6 text-slate-600 dark:text-slate-300" id="delete-users-description">
+              This permanently removes account data, attempts, classes, assignments, imports, and content owned by these users.
+              Deleting a teacher also removes their quizzes and every student attempt/result for those quizzes. Questions owned
+              by these users are removed from any other quizzes that use them. Images still referenced by surviving content are
+              transferred to your admin account. Audit logs are retained.
+            </p>
+            <label htmlFor="confirm-delete-users" className="mb-2 block text-sm font-semibold">Type DELETE to confirm</label>
+            <input
+              id="confirm-delete-users"
+              autoComplete="off"
+              value={deleteConfirmation}
+              onChange={(event) => setDeleteConfirmation(event.target.value)}
+              disabled={deleteBusy}
+            />
+            {err && <p className="mt-3 text-sm text-red-600" role="alert">{err}</p>}
+            <div className="mt-5 flex flex-col-reverse justify-end gap-2 sm:flex-row">
+              <button className="secondary" disabled={deleteBusy} onClick={() => setDeleteTargets(null)} type="button">Cancel</button>
+              <button className="danger" disabled={deleteBusy || deleteConfirmation !== 'DELETE'} onClick={deleteUsers} type="button">
+                {deleteBusy ? 'Deleting…' : `Delete ${deleteTargets.length} user${deleteTargets.length === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {resetTarget && (
         <div

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { DEFAULT_THEME_COLORS, THEME_COLOR_FIELDS } from '../themeDefaults.js';
+import { DEFAULT_THEME_COLORS, PRESET_THEME_PALETTES, THEME_COLOR_FIELDS } from '../themeDefaults.js';
 
 export default function WebsiteSettings({ settings, onSaved }) {
   const [form, setForm] = useState(settings);
@@ -27,6 +27,22 @@ export default function WebsiteSettings({ settings, onSaved }) {
     }));
     setNotice('');
   };
+
+  const applyThemePreset = (preset) => {
+    setForm((current) => ({
+      ...current,
+      themeColors: {
+        light: { ...preset.colors.light },
+        dark: { ...preset.colors.dark },
+      },
+    }));
+    setError('');
+    setNotice(`${preset.name} selected for Light and Dark themes. Save to apply it.`);
+  };
+
+  const isPresetSelected = (preset) => ['light', 'dark'].every((mode) => (
+    THEME_COLOR_FIELDS.every(([field]) => form.themeColors[mode][field] === preset.colors[mode][field])
+  ));
 
   const resetTheme = () => {
     setForm((current) => ({ ...current, theme: 'system', themeColors: DEFAULT_THEME_COLORS }));
@@ -105,6 +121,51 @@ export default function WebsiteSettings({ settings, onSaved }) {
             </select>
           </div>
         </div>
+
+        <section className="theme-presets" aria-labelledby="theme-presets-title">
+          <div className="theme-presets-heading">
+            <div>
+              <h2 id="theme-presets-title">Quick color themes</h2>
+              <p className="muted">Choose a coordinated Light and Dark palette, then customize any color below.</p>
+            </div>
+          </div>
+          <div className="theme-preset-grid">
+            {PRESET_THEME_PALETTES.map((preset) => {
+              const selected = isPresetSelected(preset);
+              return (
+                <button
+                  type="button"
+                  key={preset.id}
+                  className={`theme-preset-card ${selected ? 'selected' : ''}`}
+                  aria-pressed={selected}
+                  title={`Apply ${preset.name} to Light and Dark themes`}
+                  onClick={() => applyThemePreset(preset)}
+                  disabled={saving || uploading}
+                >
+                  <span className="theme-preset-title">
+                    <strong>{preset.name}</strong>
+                    {selected && <span className="theme-preset-selected">Selected</span>}
+                  </span>
+                  <span className="theme-preset-description">{preset.description}</span>
+                  <span className="theme-preset-preview" aria-hidden="true">
+                    {['light', 'dark'].map((mode) => (
+                      <span className="theme-preset-swatch-row" key={mode}>
+                        <span className="theme-preset-mode">{mode === 'light' ? 'Light' : 'Dark'}</span>
+                        {['primary', 'background', 'success', 'warning', 'danger'].map((field) => (
+                          <span
+                            className="theme-preset-swatch"
+                            key={field}
+                            style={{ backgroundColor: preset.colors[mode][field] }}
+                          />
+                        ))}
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         <div className="theme-color-settings">
           {['light', 'dark'].map((mode) => (

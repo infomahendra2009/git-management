@@ -2,14 +2,19 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import multer from 'multer';
+import fs from 'fs';
+import path from 'path';
 import { prisma } from '../db.js';
+import { config } from '../config.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { normalizeEmail, normalizePhone, PHONE_RE, randomPassword, publicUser } from '../utils.js';
 import { buildStudentTemplate, parseMustChangePassword, parseStudentUpload, rollNoFromRecord } from '../services/studentUpload.js';
+import { deleteUsersAndRelatedData } from '../services/userDeletion.js';
 
 const router = Router();
 router.use(requireAuth);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const uploadDir = path.resolve(config.uploadDir);
 
 const phoneField = z.string().transform(normalizePhone).refine((v) => PHONE_RE.test(v), 'Invalid phone number');
 
@@ -38,6 +43,13 @@ const updateSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
+const listQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  role: z.enum(['ADMIN', 'TEACHER', 'STUDENT']).optional(),
+  classId: z.string().uuid().optional(),
+  status: z.enum(['active', 'disabled', 'locked']).optional(),
+});
+
 async function nextUserCode(role, db = prisma) {
   const prefix = { ADMIN: 'ADM', TEACHER: 'TCH', STUDENT: 'STU' }[role];
   let n = (await db.user.count({ where: { role } })) + 1;
@@ -60,14 +72,29 @@ function handleDbError(e, res) {
 
 // List: admin sees everyone; teacher sees students only
 router.get('/', requireRole('ADMIN', 'TEACHER'), async (req, res) => {
-  const { role, q } = req.query;
+  const parsed = listQuerySchema.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { role, q, classId, status } = parsed.data;
+  if (req.user.role === 'TEACHER' && role && role !== 'STUDENT') {
+    return res.status(403).json({ error: 'Teachers can only view students' });
+  }
   const where = {};
   if (req.user.role === 'TEACHER') where.role = 'STUDENT';
-  else if (role) where.role = String(role);
+  else if (role) where.role = role;
   if (q) {
-    const s = String(q);
-    where.OR = [{ name: { contains: s } }, { email: { contains: s } }, { phone: { contains: s } }, { userCode: { contains: s } }];
+    where.OR = [{ name: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }, { userCode: { contains: q } }];
   }
+  if (classId) {
+    const targetClass = await prisma.class.findFirst({
+      where: { id: classId, ...(req.user.role === 'TEACHER' ? { ownerId: req.user.id } : {}) },
+      select: { id: true },
+    });
+    if (!targetClass) return res.status(404).json({ error: 'Class not found' });
+    where.memberships = { some: { classId } };
+  }
+  if (status === 'active') where.isActive = true;
+  else if (status === 'disabled') where.isActive = false;
+  else if (status === 'locked') where.lockedUntil = { gt: new Date() };
   const users = await prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, take: 500 });
   res.json({ users: users.map(publicUser) });
 });
@@ -295,6 +322,63 @@ router.patch('/bulk-status', requireRole('ADMIN'), async (req, res) => {
     });
   });
   res.json({ updated: userIds.length, isActive: parsed.data.isActive });
+});
+
+async function removeUsers(userIds, req, res) {
+  if (userIds.includes(req.user.id)) {
+    return res.status(400).json({ error: 'You cannot delete your own account' });
+  }
+  const existing = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true } });
+  if (existing.length !== userIds.length) return res.status(404).json({ error: 'One or more users were not found' });
+
+  let result;
+  try {
+    result = await prisma.$transaction(
+      (tx) => deleteUsersAndRelatedData(tx, userIds, req.user.id),
+      { timeout: 120_000 }
+    );
+  } catch (error) {
+    if (error.code === 'USER_NOT_FOUND') return res.status(404).json({ error: error.message });
+    throw error;
+  }
+
+  const failedFiles = [];
+  for (const filename of result.mediaFilesToRemove) {
+    const filePath = path.resolve(uploadDir, filename);
+    if (path.basename(filename) !== filename || path.dirname(filePath) !== uploadDir) {
+      failedFiles.push(filename);
+      continue;
+    }
+    try {
+      await fs.promises.unlink(filePath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') failedFiles.push(filename);
+    }
+  }
+  if (failedFiles.length) {
+    console.error(`Deleted user records, but could not remove ${failedFiles.length} media file(s).`);
+    return res.status(500).json({
+      error: `User data was deleted, but ${failedFiles.length} uploaded media file(s) could not be removed.`,
+      deleted: result.deletedUsers,
+      failedMediaFiles: failedFiles.length,
+    });
+  }
+
+  const { mediaFilesToRemove, ...summary } = result;
+  res.json({ ok: true, ...summary });
+}
+
+router.post('/bulk-delete', requireRole('ADMIN'), async (req, res) => {
+  const parsed = z.object({ userIds: z.array(z.string().uuid()).min(1).max(500) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const userIds = [...new Set(parsed.data.userIds)];
+  return removeUsers(userIds, req, res);
+});
+
+router.delete('/:id', requireRole('ADMIN'), async (req, res) => {
+  const parsed = z.string().uuid().safeParse(req.params.id);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid user ID' });
+  return removeUsers([parsed.data], req, res);
 });
 
 router.patch('/:id', requireRole('ADMIN'), async (req, res) => {
