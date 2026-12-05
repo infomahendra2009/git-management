@@ -59,11 +59,15 @@ Note: when running directly, add `DATABASE_URL=...` to `backend/.env` (Docker bu
 ## Phase 1 includes
 - Roles and permissions: admin manages users; teacher sees students; student sees own profile
 - Unique email, phone and user ID per user; phone mandatory
-- Admin user management: create students in bulk from CSV and add them to a class, edit names and mobile numbers, and activate/deactivate selected accounts (admins cannot change their own status)
+- Admin user management: create individual students (a class is required) or add students to a class in bulk from an Excel or CSV file; edit names and mobile numbers, and activate/deactivate selected accounts (admins cannot change their own status)
 - Login and password-reset forms include accessible show/hide password controls
 - Forced password change on first login; admin password reset (temp password shown once)
 - Password login + env-switchable OTP login (console provider; SMS/email providers plug in at `backend/src/services/otp.js`)
 - Rate-limited login, hashed passwords and OTPs, generic errors (no account enumeration), audit log for user changes
+
+### Bulk student upload
+
+Download the Excel template from **Users → Bulk create students**. It contains `name`, `email`, `phone`, `rollNo`, and optional `password` columns. Leave a password blank to have one generated automatically. The phone, roll-number, and password columns are formatted as text. Replace the example row before uploading. Passwords entered in the workbook are not returned after import; keep the file secure and delete it when it is no longer needed. If the upload has no `mustChangePassword` column, the admin is asked whether students must change their password at first login. CSV uploads are also supported; existing files using the older `userCode` header continue to work. Uploads require a class, accept up to 500 students, and reject the entire file if any row is invalid.
 
 ## Phase 2 includes
 - **Question bank** (Admin and Teacher; teachers see only their own, admins see all): create, edit, delete, copy, search and filter by type, category and difficulty

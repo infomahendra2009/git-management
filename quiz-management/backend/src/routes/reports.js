@@ -3,6 +3,8 @@ import { prisma } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { BASES, buildQuizReport, buildStudentReport, buildClassReport } from '../services/reports.js';
 import { FORMATS, quizExport, studentExport, classExport } from '../services/exports.js';
+import { getWebsiteSettings } from '../services/siteSettings.js';
+import { answerHistoryPayload } from '../services/answerHistory.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('ADMIN', 'TEACHER'));
@@ -60,6 +62,27 @@ async function loadClassReport(req) {
     : [];
   return buildClassReport({ klass: { id: klass.id, name: klass.name }, students, quizzes, attempts });
 }
+
+router.get('/attempts/:id/answers', async (req, res) => {
+  const settings = await getWebsiteSettings();
+  if (settings.answerHistoryAccess === 'admin' && !isAdmin(req)) {
+    return res.status(403).json({ error: 'Only admins can view submitted answers' });
+  }
+  const attempt = await prisma.attempt.findFirst({
+    where: {
+      id: req.params.id,
+      status: 'SUBMITTED',
+      ...(isAdmin(req) ? {} : { quiz: { ownerId: req.user.id } }),
+    },
+    include: {
+      quiz: { select: { title: true } },
+      student: { select: { name: true, userCode: true } },
+      questions: true,
+    },
+  });
+  if (!attempt) return res.status(404).json({ error: 'Submitted attempt not found' });
+  res.json(answerHistoryPayload(attempt));
+});
 
 // ---------- overview ----------
 router.get('/overview', async (req, res) => {

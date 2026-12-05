@@ -7,7 +7,7 @@
     "start": "node src/server.js",
     "db:push": "prisma db push",
     "seed": "node prisma/seed.js",
-    "test": "node --test test/importer.test.js test/attempts.test.js test/reports.test.js test/phase5.test.js",
+    "test": "node --test test/importer.test.js test/attempts.test.js test/reports.test.js test/phase5.test.js test/studentUpload.test.js",
     "migrate:baseline": "node scripts/migrate.mjs baseline",
     "migrate:new": "node scripts/migrate.mjs new"
   },

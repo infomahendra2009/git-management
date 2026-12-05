@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gradeAnswer, gradeAttempt } from '../src/services/grading.js';
 import { buildSnapshot, sanitizeForStudent, parseAnswer, isReleased, computeDeadline, buildResult, shuffle } from '../src/services/attempts.js';
+import { answerHistoryPayload } from '../src/services/answerHistory.js';
 
 const opts = (...c) => c.map((isCorrect, i) => ({ text: `o${i}`, imageUrl: null, isCorrect }));
 const snap = (o) => ({ points: 2, options: [], ...o });
@@ -69,6 +70,39 @@ test('students never receive answers or explanations during an attempt', () => {
   assert.ok(!('category' in studentQuestion));
   // shuffled snapshot keeps the same set of options
   assert.equal(aq.snapshot.options.filter((o) => o.isCorrect).length, 2);
+});
+
+test('answer history contains submitted answers without answer keys', () => {
+  const attempt = {
+    id: 'attempt-1',
+    attemptNo: 2,
+    submittedAt: new Date('2026-01-01T00:00:00Z'),
+    quiz: { title: 'Maths' },
+    student: { name: 'Aarav', userCode: '12' },
+    questions: [
+      {
+        position: 0,
+        snapshot: {
+          type: 'MULTIPLE_CHOICE',
+          text: 'Pick the right answer',
+          imageUrl: null,
+          options: [{ text: 'Wrong', isCorrect: false }, { text: 'Chosen', isCorrect: true }],
+          tfAnswer: null,
+        },
+        answer: { choice: '1' },
+      },
+      {
+        position: 1,
+        snapshot: { type: 'ESSAY', text: 'Explain', options: [], explanation: 'Secret key' },
+        answer: { text: 'My response' },
+      },
+    ],
+  };
+  const history = answerHistoryPayload(attempt);
+  assert.equal(history.questions[0].answerText, 'Chosen');
+  assert.equal(history.questions[1].answerText, 'My response');
+  assert.ok(!JSON.stringify(history).includes('isCorrect'));
+  assert.ok(!JSON.stringify(history).includes('Secret key'));
 });
 
 test('answer validation', () => {

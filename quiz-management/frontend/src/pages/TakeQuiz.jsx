@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import ResultView from './ResultView.jsx';
+import PortalBrand from '../components/PortalBrand.jsx';
 
 const isAnswered = (a) => !!a && ((a.choice !== undefined) || (a.choices && a.choices.length > 0) || typeof a.value === 'boolean' || (a.text && a.text.trim() !== ''));
 const fmt = (s) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -147,7 +148,7 @@ function QuestionView({ q, value, onChange, vocabularyVoice }) {
   );
 }
 
-export default function TakeQuiz({ attemptId, onExit }) {
+export default function TakeQuiz({ attemptId, onExit, siteSettings }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [data, setData] = useState(null);
   const [result, setResult] = useState(null);
@@ -282,7 +283,7 @@ export default function TakeQuiz({ attemptId, onExit }) {
   return (
     <div className="quiz-session" ref={sessionRef}>
       <header className="quiz-session-header">
-        <div className="quiz-session-brand"><span className="portal-brand-mark">Q</span><span>Quiz<span className="portal-brand-light">Portal</span></span></div>
+        <div className="quiz-session-brand"><PortalBrand siteName={siteSettings.siteName} logoUrl={siteSettings.logoUrl} /></div>
         <div className="quiz-session-title"><span>ASSESSMENT IN PROGRESS</span><strong>{quiz.title}</strong></div>
         <div className="quiz-header-actions">
           <button type="button" className="secondary quiz-fullscreen-button" onClick={toggleFullscreen}>

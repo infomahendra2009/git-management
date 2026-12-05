@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import PortalBrand from '../components/PortalBrand.jsx';
 
-export default function Login({ config, onLogin }) {
+export default function Login({ config, onLogin, siteSettings }) {
   const [mode, setMode] = useState('password');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -64,17 +65,16 @@ export default function Login({ config, onLogin }) {
   return (
     <div className="center login-page">
       <div className="login-brand">
-        <span className="portal-brand-mark">Q</span>
-        <span>Quiz<span className="portal-brand-light">Portal</span></span>
+        <PortalBrand siteName={siteSettings.siteName} logoUrl={siteSettings.logoUrl} />
       </div>
       <div className="card login-card">
         <span className="eyebrow">{mode === 'forgot' || mode === 'reset' ? 'ACCOUNT RECOVERY' : 'WELCOME BACK'}</span>
         <h1>{mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : 'Sign in to your portal'}</h1>
-        <p className="muted">{mode === 'forgot' || mode === 'reset' ? 'We’ll help you securely get back into your account.' : 'Use your email, phone number or user ID.'}</p>
+        <p className="muted">{mode === 'forgot' || mode === 'reset' ? 'We’ll help you securely get back into your account.' : 'Use your email, roll number or mobile number.'}</p>
 
         {mode === 'password' && (
           <form onSubmit={submitPassword}>
-            <label htmlFor="id">Email / Phone / User ID</label>
+            <label htmlFor="id">Email / Roll No / Mobile</label>
             <input id="id" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoFocus required />
             <label htmlFor="pw">Password</label>
             <div style={{ position: 'relative' }}>
@@ -90,7 +90,7 @@ export default function Login({ config, onLogin }) {
 
         {mode === 'otp' && (
           <form onSubmit={otpSent ? verifyOtp : sendOtp}>
-            <label htmlFor="oid">Email / Phone / User ID</label>
+            <label htmlFor="oid">Email / Roll No / Mobile</label>
             <input id="oid" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required disabled={otpSent} />
             {!otpSent && (
               <>

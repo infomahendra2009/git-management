@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api.js';
+import { api, download } from '../api.js';
 import ActionButton from '../components/ActionButton.jsx';
 
-const empty = { name: '', email: '', phone: '', role: 'STUDENT' };
+const empty = { name: '', email: '', phone: '', userCode: '', classId: '', role: 'STUDENT', mustChangePassword: true };
 
 export default function Users({ canManage, currentUserId }) {
   const [users, setUsers] = useState([]);
@@ -50,8 +50,16 @@ export default function Users({ canManage, currentUserId }) {
   const create = async (e) => {
     e.preventDefault(); setErr(''); setNotice('');
     try {
-      const r = await api('/users', { method: 'POST', body: form });
-      setNotice(`Created ${r.user.name} (ID ${r.user.userCode}). Temporary password: ${r.tempPassword} — share it securely; it is shown only once.`);
+      const { classId: selectedClassId, ...userForm } = form;
+      const r = await api('/users', {
+        method: 'POST',
+        body: {
+          ...userForm,
+          userCode: form.userCode.trim() || undefined,
+          ...(form.role === 'STUDENT' ? { classId: selectedClassId } : {}),
+        },
+      });
+      setNotice(`Created ${r.user.name} (Roll No ${r.user.userCode}). Temporary password: ${r.tempPassword} — share it securely; it is shown only once.${r.user.mustChangePassword ? ' Password change is required at first login.' : ' Password change at first login is not required.'}`);
       setForm(empty); load();
     } catch (e2) { setErr(e2.message); }
   };
@@ -64,16 +72,27 @@ export default function Users({ canManage, currentUserId }) {
 
   const uploadCsv = async (e) => {
     e.preventDefault();
-    if (!csvFile || !classId) return setErr('Choose a CSV file and class');
+    if (!csvFile || !classId) return setErr('Choose a CSV or XLSX file and class');
     const formElement = e.currentTarget;
     setErr(''); setNotice(''); setCredentials([]); setImportErrors([]); setCsvBusy(true);
-    const body = new FormData();
-    body.append('csv', csvFile);
-    body.append('classId', classId);
+    const submitUpload = (mustChangePassword) => {
+      const body = new FormData();
+      body.append('csv', csvFile);
+      body.append('classId', classId);
+      if (typeof mustChangePassword === 'boolean') body.append('mustChangePassword', String(mustChangePassword));
+      return api('/users/bulk-csv', { method: 'POST', body });
+    };
     try {
-      const result = await api('/users/bulk-csv', { method: 'POST', body });
+      let result;
+      try {
+        result = await submitUpload();
+      } catch (error) {
+        if (error.status !== 428) throw error;
+        const mustChangePassword = window.confirm('This file has no mustChangePassword column. Require students to change their password at first login? Select OK for Yes or Cancel for No.');
+        result = await submitUpload(mustChangePassword);
+      }
       setCredentials(result.users);
-      setNotice(`Created ${result.created} students and added them to the selected class. Temporary passwords are shown below once.`);
+      setNotice(`Created ${result.created} students and added them to the selected class. Generated passwords are shown below once; passwords supplied in the spreadsheet are not repeated.`);
       setCsvFile(null);
       formElement.reset();
       load();
@@ -81,15 +100,8 @@ export default function Users({ canManage, currentUserId }) {
     finally { setCsvBusy(false); }
   };
 
-  const downloadCsvTemplate = () => {
-    const blob = new Blob(['name,email,phone,userCode\nAarav Sharma,aarav@example.com,+919876543210,\n'], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'students-template.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const downloadStudentTemplate = () => download('/users/bulk-template', 'students-template.xlsx')
+    .catch((error) => setErr(error.message));
 
   const updateSelectedStatus = async (isActive) => {
     setErr('');
@@ -131,7 +143,7 @@ export default function Users({ canManage, currentUserId }) {
     finally { setResetBusy(false); }
   };
 
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
   return (
     <>
@@ -142,6 +154,7 @@ export default function Users({ canManage, currentUserId }) {
             <div><label>Name</label><input value={form.name} onChange={set('name')} required /></div>
             <div><label>Email</label><input type="email" value={form.email} onChange={set('email')} required /></div>
             <div><label>Phone (with country code)</label><input value={form.phone} onChange={set('phone')} placeholder="+919876543210" required /></div>
+            <div><label>Roll No / User ID (optional)</label><input value={form.userCode} onChange={set('userCode')} placeholder="Auto-generated if blank" /></div>
             <div>
               <label>Role</label>
               <select value={form.role} onChange={set('role')}>
@@ -150,15 +163,29 @@ export default function Users({ canManage, currentUserId }) {
                 <option value="ADMIN">Admin</option>
               </select>
             </div>
+            {form.role === 'STUDENT' && (
+              <div>
+                <label htmlFor="new-student-class">Class (required)</label>
+                <select id="new-student-class" value={form.classId} onChange={set('classId')} required>
+                  <option value="">Choose a class</option>
+                  {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+                {!classes.length && <small className="muted">Create a class before adding a student.</small>}
+              </div>
+            )}
           </div>
-          <div style={{ marginTop: 14 }}><ActionButton icon="add" type="submit">Create user</ActionButton></div>
+          <label className="check">
+            <input type="checkbox" checked={form.mustChangePassword} onChange={set('mustChangePassword')} />
+            Require password change at first login
+          </label>
+          <div style={{ marginTop: 14 }}><ActionButton icon="add" type="submit" disabled={form.role === 'STUDENT' && !classes.length}>Create user</ActionButton></div>
         </form>
       )}
 
       {canManage && (
         <form className="card" onSubmit={uploadCsv}>
-          <h3>Bulk create students from CSV</h3>
-          <p className="muted">Required columns: name, email, phone. Optional: userCode. All rows must be valid; uploads are limited to 500 students.</p>
+          <h3>Bulk create students from spreadsheet</h3>
+          <p className="muted">Required columns: name, email, phone. Optional: rollNo and password; blank passwords are generated automatically. If the file has no mustChangePassword column, you will be asked whether to require a password change at first login. The Excel template keeps phone, roll number, and password as text. CSV files and older userCode headers are supported. Replace the example row; all rows must be valid, up to 500 students.</p>
           <div className="row">
             <div>
               <label htmlFor="student-class">Add students to class</label>
@@ -168,25 +195,25 @@ export default function Users({ canManage, currentUserId }) {
               </select>
             </div>
             <div>
-              <label htmlFor="students-csv">Student CSV file</label>
-              <input id="students-csv" type="file" accept=".csv,text/csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} required />
+              <label htmlFor="students-csv">Student CSV or Excel file</label>
+              <input id="students-csv" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} required />
             </div>
           </div>
           <div className="row" style={{ marginTop: 12 }}>
             <button type="submit" disabled={csvBusy || !classes.length}>{csvBusy ? 'Importing students…' : 'Upload and create students'}</button>
-            <button type="button" className="secondary" onClick={downloadCsvTemplate}>Download CSV template</button>
+            <button type="button" className="secondary" onClick={downloadStudentTemplate}>Download Excel template</button>
           </div>
         </form>
       )}
 
       {credentials.length > 0 && (
         <section className="card" aria-live="polite">
-          <h3>Temporary student passwords</h3>
-          <p className="muted">Save these credentials now. Passwords are only displayed for this upload and students must change them at first sign-in.</p>
+          <h3>Student passwords</h3>
+          <p className="muted">Generated passwords are shown once. Passwords supplied in the spreadsheet are not shown again; keep the spreadsheet secure and delete it when no longer needed.</p>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Name</th><th>Email</th><th>User ID</th><th>Temporary password</th></tr></thead>
-              <tbody>{credentials.map((user) => <tr key={user.id}><td>{user.name}</td><td>{user.email}</td><td>{user.userCode}</td><td><code>{user.tempPassword}</code></td></tr>)}</tbody>
+              <thead><tr><th>Name</th><th>Email</th><th>Roll No / User ID</th><th>Password</th></tr></thead>
+              <tbody>{credentials.map((user) => <tr key={user.id}><td>{user.name}</td><td>{user.email}</td><td>{user.userCode}</td><td>{user.tempPassword ? <code>{user.tempPassword}</code> : 'Provided in spreadsheet'}</td></tr>)}</tbody>
             </table>
           </div>
         </section>
@@ -196,7 +223,7 @@ export default function Users({ canManage, currentUserId }) {
       {err && <div className="card err">{err}</div>}
       {importErrors.length > 0 && (
         <div className="card err" role="alert">
-          <strong>CSV rows to fix</strong>
+          <strong>Rows to fix</strong>
           <ul>{importErrors.map((item, index) => <li key={`${item.row}-${index}`}>Row {item.row}: {item.message}</li>)}</ul>
         </div>
       )}
@@ -241,7 +268,7 @@ export default function Users({ canManage, currentUserId }) {
         <div className="table-wrap" style={{ marginTop: 12 }}>
           <table>
             <thead>
-              <tr>{canManage && <th><input type="checkbox" aria-label="Select all eligible users" checked={users.filter((u) => u.id !== currentUserId).length > 0 && users.filter((u) => u.id !== currentUserId).every((u) => selectedIds.includes(u.id))} onChange={(e) => setSelectedIds(e.target.checked ? users.filter((u) => u.id !== currentUserId).map((u) => u.id) : [])} /></th>}<th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th>{canManage && <th>Actions</th>}</tr>
+              <tr>{canManage && <th><input type="checkbox" aria-label="Select all eligible users" checked={users.filter((u) => u.id !== currentUserId).length > 0 && users.filter((u) => u.id !== currentUserId).every((u) => selectedIds.includes(u.id))} onChange={(e) => setSelectedIds(e.target.checked ? users.filter((u) => u.id !== currentUserId).map((u) => u.id) : [])} /></th>}<th>Roll No / ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th>{canManage && <th>Actions</th>}</tr>
             </thead>
             <tbody>
               {users.map((u) => (

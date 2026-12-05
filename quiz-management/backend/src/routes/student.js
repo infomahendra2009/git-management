@@ -7,6 +7,8 @@ import {
   GRACE_MS, shuffle, buildSnapshot, sanitizeForStudent, computeDeadline, finalizeAttempt, parseAnswer, buildResult, isReleased,
 } from '../services/attempts.js';
 import { config } from '../config.js';
+import { getWebsiteSettings } from '../services/siteSettings.js';
+import { answerHistoryPayload } from '../services/answerHistory.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('STUDENT'));
@@ -94,6 +96,26 @@ router.get('/results', async (req, res) => {
     attempts: released.map((a) => ({ ...a, quiz: { id: a.quiz.id, title: a.quiz.title, passPercent: a.quiz.passPercent } })),
   });
   res.json({ ...report, awaitingRelease: attempts.length - released.length });
+});
+
+router.get('/attempts/:id/answers', async (req, res) => {
+  const settings = await getWebsiteSettings();
+  if (settings.answerHistoryAccess !== 'all') {
+    return res.status(403).json({ error: 'Student answer history is disabled' });
+  }
+  const attempt = await prisma.attempt.findFirst({
+    where: { id: req.params.id, studentId: req.user.id, status: 'SUBMITTED' },
+    include: {
+      quiz: true,
+      student: { select: { name: true, userCode: true } },
+      questions: true,
+    },
+  });
+  if (!attempt) return res.status(404).json({ error: 'Submitted attempt not found' });
+  if (!isReleased(attempt, attempt.quiz)) {
+    return res.status(403).json({ error: 'Answer history is available after results are released' });
+  }
+  res.json(answerHistoryPayload(attempt));
 });
 
 async function loadAttempt(req) {

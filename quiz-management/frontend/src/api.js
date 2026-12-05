@@ -22,7 +22,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-// Download a file that needs the auth header (CSV templates / export)
+// Download a file that needs the auth header (templates / exports)
 export async function download(path, filename) {
   const res = await fetch(`/api${path}`, { headers: authHeader() });
   if (!res.ok) throw new Error('Download failed');

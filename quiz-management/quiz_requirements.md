@@ -131,7 +131,7 @@ OTP login (switched on or off in .env)
 • OTP is an alternative to the password. The same service also handles forgot password and phone verification when enabled.
 • India SMS note: commercial SMS providers require DLT registration of the sender ID and message template, so start that early.
 3.3 User Onboarding
-• Admin creates users one by one or by CSV bulk user import (name, email, phone, user_code, role, class), with the same validation + error report style as question import.
+• Admin creates users one by one or by bulk student upload from XLSX or CSV (required: name, email, phone; optional rollNo and password, with userCode accepted for older files). Individual students must be assigned to a class at creation; the admin selects the class during bulk upload. Blank passwords are generated. If the upload has no mustChangePassword column, ask the admin whether students must change their password at first login. The Excel template stores phone, roll-number, and password values as text.
 • No self-registration: there is no public sign-up page or register endpoint. Only Admin creates accounts.
 • User status: active, inactive, suspended. Soft delete only (keep attempts and reports intact).
 3.4 Profile

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api, download } from '../api.js';
 import { Stat, Bars, Histogram, Trend } from './Charts.jsx';
+import AttemptAnswerHistory from './AttemptAnswerHistory.jsx';
 
 const mins = (s) => (s === null || s === undefined ? '—' : `${Math.round((s / 60) * 10) / 10} min`);
 const when = (d) => (d ? new Date(d).toLocaleString() : '');
@@ -166,7 +167,12 @@ function QuizReport({ quizId: initial, go }) {
 }
 
 /* ---------- Student report ---------- */
-export function StudentBody({ r }) {
+export function StudentBody({ r, answerHistoryAccess = 'staff', viewerRole = 'STUDENT' }) {
+  const [expandedAttemptId, setExpandedAttemptId] = useState('');
+  const canViewAnswers = viewerRole === 'ADMIN'
+    || (viewerRole === 'TEACHER' && answerHistoryAccess !== 'admin')
+    || (viewerRole === 'STUDENT' && answerHistoryAccess === 'all');
+  const endpoint = viewerRole === 'STUDENT' ? '/student/attempts' : '/reports/attempts';
   const s = r.summary;
   return (
     <>
@@ -191,10 +197,20 @@ export function StudentBody({ r }) {
         <h3>Attempts</h3>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Quiz</th><th>#</th><th>Submitted</th><th>Score</th><th>%</th><th>Result</th><th>Time</th></tr></thead>
+            <thead><tr><th>Quiz</th><th>#</th><th>Submitted</th><th>Score</th><th>%</th><th>Result</th><th>Time</th>{canViewAnswers && <th>Answers</th>}</tr></thead>
             <tbody>
-              {r.attempts.map((a) => <tr key={a.id}><td>{a.quizTitle}</td><td>{a.attemptNo}</td><td>{when(a.submittedAt)}</td><td>{a.score}/{a.maxScore}</td><td>{a.percent}</td><td><Result passed={a.passed} /></td><td>{mins(a.timeTakenSeconds)}</td></tr>)}
-              {r.attempts.length === 0 && <tr><td colSpan={7} className="muted">No submitted attempts</td></tr>}
+              {r.attempts.map((a) => (
+                <Fragment key={a.id}>
+                  <tr>
+                    <td>{a.quizTitle}</td><td>{a.attemptNo}</td><td>{when(a.submittedAt)}</td><td>{a.score}/{a.maxScore}</td><td>{a.percent}</td><td><Result passed={a.passed} /></td><td>{mins(a.timeTakenSeconds)}</td>
+                    {canViewAnswers && <td><button type="button" className="secondary small" aria-expanded={expandedAttemptId === a.id} onClick={() => setExpandedAttemptId((current) => current === a.id ? '' : a.id)}>{expandedAttemptId === a.id ? 'Hide answers' : 'View answers'}</button></td>}
+                  </tr>
+                  {canViewAnswers && expandedAttemptId === a.id && (
+                    <tr><td colSpan={8}><AttemptAnswerHistory attemptId={a.id} endpoint={endpoint} /></td></tr>
+                  )}
+                </Fragment>
+              ))}
+              {r.attempts.length === 0 && <tr><td colSpan={canViewAnswers ? 8 : 7} className="muted">No submitted attempts</td></tr>}
             </tbody>
           </table>
         </div>
@@ -203,7 +219,7 @@ export function StudentBody({ r }) {
   );
 }
 
-function StudentReport({ studentId: initial }) {
+function StudentReport({ studentId: initial, answerHistoryAccess, viewerRole }) {
   const [studentId, setStudentId] = useState(initial || '');
   const [q, setQ] = useState('');
   const [list, setList] = useState([]);
@@ -235,7 +251,7 @@ function StudentReport({ studentId: initial }) {
         {err && <div className="err">{err}</div>}
       </div>
       {r && <><div className="card"><h3>{r.student.name} <span className="muted">{r.student.userCode} · {r.student.email} · {r.student.phone}</span></h3>
-        <p className="muted">{`Includes attempts on your quizzes only (admins see all quizzes).`}</p></div><StudentBody r={r} /></>}
+        <p className="muted">{`Includes attempts on your quizzes only (admins see all quizzes).`}</p></div><StudentBody r={r} answerHistoryAccess={answerHistoryAccess} viewerRole={viewerRole} /></>}
     </>
   );
 }
@@ -325,7 +341,7 @@ function TeacherReport() {
 }
 
 /* ---------- Container ---------- */
-export default function Reports({ user }) {
+export default function Reports({ user, answerHistoryAccess = 'staff' }) {
   const [view, setView] = useState({ name: 'overview' });
   const go = (name, extra = {}) => setView({ name, ...extra });
   const tabs = [['overview', 'Overview'], ['quiz', 'By quiz'], ['student', 'By student'], ['class', 'By class'], ...(user.role === 'ADMIN' ? [['teacher', 'By teacher']] : [])];
@@ -350,7 +366,7 @@ export default function Reports({ user }) {
       <div id="report-tab-panel" role="tabpanel" aria-labelledby={`report-tab-${view.name}`}>
         {view.name === 'overview' && <Overview go={go} />}
         {view.name === 'quiz' && <QuizReport key={view.quizId || 'q'} quizId={view.quizId} go={go} />}
-        {view.name === 'student' && <StudentReport key={view.studentId || 's'} studentId={view.studentId} />}
+        {view.name === 'student' && <StudentReport key={view.studentId || 's'} studentId={view.studentId} answerHistoryAccess={answerHistoryAccess} viewerRole={user.role} />}
         {view.name === 'class' && <ClassReport />}
         {view.name === 'teacher' && user.role === 'ADMIN' && <TeacherReport />}
       </div>

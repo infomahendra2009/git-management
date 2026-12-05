@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export default function PwaInstallButton() {
+export default function PwaInstallButton({ siteName = 'QuizPortal' }) {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [error, setError] = useState('');
 
@@ -33,7 +33,7 @@ export default function PwaInstallButton() {
   return (
     <div className="pwa-install-control">
       {error && <span role="status">{error}</span>}
-      <button className="install-app-button" onClick={install}>Install QuizPortal</button>
+      <button className="install-app-button" onClick={install}>Install {siteName}</button>
     </div>
   );
 }

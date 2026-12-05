@@ -2,10 +2,10 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import multer from 'multer';
-import { parse as parseCsv } from 'csv-parse/sync';
 import { prisma } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { normalizeEmail, normalizePhone, PHONE_RE, randomPassword, publicUser } from '../utils.js';
+import { buildStudentTemplate, parseMustChangePassword, parseStudentUpload, rollNoFromRecord } from '../services/studentUpload.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -18,8 +18,17 @@ const createSchema = z.object({
   email: z.string().email().transform(normalizeEmail),
   phone: phoneField,
   role: z.enum(['ADMIN', 'TEACHER', 'STUDENT']),
-  userCode: z.string().trim().min(2).max(40).optional(),
+  userCode: z.string().trim().min(1).max(40).optional(),
+  classId: z.string().uuid().optional(),
   password: z.string().min(8).max(100).optional(),
+  mustChangePassword: z.boolean().default(true),
+}).superRefine((data, context) => {
+  if (data.role === 'STUDENT' && !data.classId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['classId'], message: 'Choose a class for student users' });
+  }
+  if (data.role !== 'STUDENT' && data.classId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['classId'], message: 'Only student users can be assigned to a class here' });
+  }
 });
 
 const updateSchema = z.object({
@@ -29,12 +38,12 @@ const updateSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-async function nextUserCode(role) {
+async function nextUserCode(role, db = prisma) {
   const prefix = { ADMIN: 'ADM', TEACHER: 'TCH', STUDENT: 'STU' }[role];
-  let n = (await prisma.user.count({ where: { role } })) + 1;
+  let n = (await db.user.count({ where: { role } })) + 1;
   for (;;) {
     const code = `${prefix}${String(n).padStart(4, '0')}`;
-    if (!(await prisma.user.findUnique({ where: { userCode: code } }))) return code;
+    if (!(await db.user.findUnique({ where: { userCode: code } }))) return code;
     n++;
   }
 }
@@ -70,72 +79,133 @@ router.post('/', requireRole('ADMIN'), async (req, res) => {
   const d = parsed.data;
   const tempPassword = d.password || randomPassword();
   try {
-    const user = await prisma.user.create({
-      data: {
-        name: d.name,
-        email: d.email,
-        phone: d.phone,
-        role: d.role,
-        userCode: d.userCode || (await nextUserCode(d.role)),
-        passwordHash: await bcrypt.hash(tempPassword, 10),
-        mustChangePassword: true,
-        createdById: req.user.id,
-      },
+    const passwordHash = await bcrypt.hash(tempPassword, 10);
+    const user = await prisma.$transaction(async (tx) => {
+      if (d.role === 'STUDENT') {
+        const targetClass = await tx.class.findUnique({ where: { id: d.classId }, select: { id: true } });
+        if (!targetClass) return null;
+      }
+      const created = await tx.user.create({
+        data: {
+          name: d.name,
+          email: d.email,
+          phone: d.phone,
+          role: d.role,
+          userCode: d.userCode || (await nextUserCode(d.role, tx)),
+          passwordHash,
+          mustChangePassword: d.mustChangePassword,
+          createdById: req.user.id,
+        },
+      });
+      if (d.role === 'STUDENT') {
+        await tx.classMember.create({ data: { classId: d.classId, studentId: created.id } });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: req.user.id,
+          action: 'USER_CREATE',
+          targetType: 'User',
+          targetId: created.id,
+          meta: { role: d.role, ...(d.classId ? { classId: d.classId } : {}) },
+        },
+      });
+      return created;
     });
-    await prisma.auditLog.create({ data: { actorId: req.user.id, action: 'USER_CREATE', targetType: 'User', targetId: user.id, meta: { role: d.role } } });
+    if (!user) return res.status(404).json({ error: 'Class not found' });
     res.status(201).json({ user: publicUser(user), tempPassword });
   } catch (e) {
     handleDbError(e, res);
   }
 });
 
+router.get('/bulk-template', requireRole('ADMIN'), async (_req, res) => {
+  const file = await buildStudentTemplate();
+  res.set({
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': 'attachment; filename="students-template.xlsx"',
+  });
+  res.send(file);
+});
+
 router.post('/bulk-csv', requireRole('ADMIN'), upload.single('csv'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Choose a CSV file to upload' });
+  if (!req.file) return res.status(400).json({ error: 'Choose a CSV or XLSX file to upload' });
   const classId = String(req.body.classId || '');
   if (!z.string().uuid().safeParse(classId).success) return res.status(400).json({ error: 'Choose a valid class' });
   const targetClass = await prisma.class.findUnique({ where: { id: classId }, select: { id: true } });
   if (!targetClass) return res.status(404).json({ error: 'Class not found' });
 
-  let records;
+  let uploaded;
   try {
-    records = parseCsv(req.file.buffer.toString('utf8'), { columns: true, skip_empty_lines: true, trim: true, bom: true });
+    uploaded = await parseStudentUpload(req.file.originalname, req.file.buffer);
   } catch (error) {
-    return res.status(400).json({ error: `Could not parse CSV: ${error.message}` });
+    return res.status(400).json({ error: `Could not read student upload: ${error.message}` });
   }
-  if (!records.length) return res.status(400).json({ error: 'The CSV has no student rows' });
+  const { headers, records } = uploaded;
+  if (!records.length) return res.status(400).json({ error: 'The upload has no student rows' });
   if (records.length > 500) return res.status(400).json({ error: 'A single upload can contain at most 500 students' });
-  const headers = Object.keys(records[0]);
   const missingHeaders = ['name', 'email', 'phone'].filter((header) => !headers.includes(header));
-  if (missingHeaders.length) return res.status(400).json({ error: `Missing required CSV columns: ${missingHeaders.join(', ')}` });
+  if (missingHeaders.length) return res.status(400).json({ error: `Missing required columns: ${missingHeaders.join(', ')}` });
+  const hasChangePasswordColumn = headers.includes('mustchangepassword');
+  const fallbackMustChangePassword = parseMustChangePassword(req.body.mustChangePassword);
+  if (req.body.mustChangePassword !== undefined && fallbackMustChangePassword === undefined) {
+    return res.status(400).json({ error: 'Choose Yes or No for the first-login password change setting' });
+  }
+  if (!hasChangePasswordColumn && fallbackMustChangePassword === undefined) {
+    return res.status(428).json({
+      error: 'This spreadsheet has no mustChangePassword column. Choose whether students must change their password at first login.',
+      askMustChangePassword: true,
+    });
+  }
 
   const errors = [];
   const validRows = [];
   const seenEmails = new Set();
   const seenPhones = new Set();
   const seenCodes = new Set();
-  records.forEach((record, index) => {
+  records.forEach(({ data: record, rowNumber }) => {
+    const suppliedRollNo = rollNoFromRecord(record);
+    if (suppliedRollNo.error) {
+      errors.push({ row: rowNumber, message: suppliedRollNo.error });
+      return;
+    }
+    const mustChangePassword = hasChangePasswordColumn
+      ? parseMustChangePassword(record.mustchangepassword)
+      : fallbackMustChangePassword;
+    if (mustChangePassword === undefined) {
+      errors.push({ row: rowNumber, message: 'mustChangePassword must be Yes or No' });
+      return;
+    }
+    const suppliedPassword = String(record.password ?? '');
     const parsed = createSchema.safeParse({
       name: record.name,
       email: record.email,
       phone: record.phone,
       role: 'STUDENT',
-      ...(record.userCode ? { userCode: record.userCode } : {}),
+      mustChangePassword,
+      ...(suppliedRollNo.rollNo ? { userCode: suppliedRollNo.rollNo } : {}),
+      ...(suppliedPassword.trim() ? { password: suppliedPassword } : {}),
     });
     if (!parsed.success) {
-      errors.push({ row: index + 2, message: parsed.error.issues[0].message });
+      errors.push({ row: rowNumber, message: parsed.error.issues[0].message });
       return;
     }
     const student = parsed.data;
     if (seenEmails.has(student.email) || seenPhones.has(student.phone) || (student.userCode && seenCodes.has(student.userCode))) {
-      errors.push({ row: index + 2, message: 'Email, phone, and user code must be unique within the CSV' });
+      errors.push({ row: rowNumber, message: 'Email, phone, and roll number must be unique within the upload' });
       return;
     }
     seenEmails.add(student.email);
     seenPhones.add(student.phone);
     if (student.userCode) seenCodes.add(student.userCode);
-    validRows.push({ ...student, tempPassword: randomPassword() });
+    const generatedPassword = student.password === undefined;
+    validRows.push({
+      ...student,
+      passwordForHash: student.password || randomPassword(),
+      generatedPassword,
+      sourceRow: rowNumber,
+    });
   });
-  if (errors.length) return res.status(400).json({ error: 'Fix the invalid rows and upload the CSV again. No users were created.', errors });
+  if (errors.length) return res.status(400).json({ error: 'Fix the invalid rows and upload the file again. No users were created.', errors });
 
   const existing = await prisma.user.findMany({
     where: { OR: [
@@ -148,12 +218,12 @@ router.post('/bulk-csv', requireRole('ADMIN'), upload.single('csv'), async (req,
   const existingEmails = new Set(existing.map((user) => user.email));
   const existingPhones = new Set(existing.map((user) => user.phone));
   const existingCodes = new Set(existing.map((user) => user.userCode));
-  const collisionErrors = validRows.flatMap((row, index) => {
+  const collisionErrors = validRows.flatMap((row) => {
     const collisions = [];
     if (existingEmails.has(row.email)) collisions.push('email already exists');
     if (existingPhones.has(row.phone)) collisions.push('phone already exists');
-    if (row.userCode && existingCodes.has(row.userCode)) collisions.push('user code already exists');
-    return collisions.length ? [{ row: index + 2, message: collisions.join(', ') }] : [];
+    if (row.userCode && existingCodes.has(row.userCode)) collisions.push('roll number already exists');
+    return collisions.length ? [{ row: row.sourceRow, message: collisions.join(', ') }] : [];
   });
   if (collisionErrors.length) return res.status(409).json({ error: 'Some records already exist. No users were created.', errors: collisionErrors });
 
@@ -171,7 +241,7 @@ router.post('/bulk-csv', requireRole('ADMIN'), upload.single('csv'), async (req,
   });
 
   try {
-    const passwordHashes = await Promise.all(validRows.map((row) => bcrypt.hash(row.tempPassword, 10)));
+    const passwordHashes = await Promise.all(validRows.map((row) => bcrypt.hash(row.passwordForHash, 10)));
     validRows.forEach((row, index) => { row.passwordHash = passwordHashes[index]; });
     const createdUsers = await prisma.$transaction(async (tx) => {
       const users = [];
@@ -184,13 +254,15 @@ router.post('/bulk-csv', requireRole('ADMIN'), upload.single('csv'), async (req,
             role: 'STUDENT',
             userCode: row.userCode,
             passwordHash: row.passwordHash,
-            mustChangePassword: true,
+            mustChangePassword: row.mustChangePassword,
             createdById: req.user.id,
           },
         });
         await tx.classMember.create({ data: { classId, studentId: user.id } });
-        await tx.auditLog.create({ data: { actorId: req.user.id, action: 'USER_CREATE', targetType: 'User', targetId: user.id, meta: { role: 'STUDENT', source: 'csv', classId } } });
-        users.push({ ...publicUser(user), tempPassword: row.tempPassword });
+        await tx.auditLog.create({ data: { actorId: req.user.id, action: 'USER_CREATE', targetType: 'User', targetId: user.id, meta: { role: 'STUDENT', source: 'bulk_upload', classId } } });
+        const result = publicUser(user);
+        if (row.generatedPassword) result.tempPassword = row.passwordForHash;
+        users.push(result);
       }
       return users;
     }, { timeout: 120_000 });

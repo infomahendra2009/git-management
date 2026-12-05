@@ -13,11 +13,13 @@ import TakeQuiz from './TakeQuiz.jsx';
 import ChangePassword from './ChangePassword.jsx';
 import SolarSystemModule, { SolarSystemAssignments } from './SolarSystemModule.jsx';
 import SharedPageAssignments from './SharedPageAssignments.jsx';
+import WebsiteSettings from './WebsiteSettings.jsx';
 import { sharedPages } from '../share-page/registry.js';
+import PortalBrand from '../components/PortalBrand.jsx';
 
 const ROLE_LABEL = { ADMIN: 'Admin', TEACHER: 'Teacher', STUDENT: 'Student' };
 
-export default function Dashboard({ user, onLogout }) {
+export default function Dashboard({ user, onLogout, siteSettings, onSiteSettingsChange }) {
   const [tab, setTab] = useState('home');
   const [taking, setTaking] = useState(null);
   const [changingPassword, setChangingPassword] = useState(false);
@@ -43,12 +45,12 @@ export default function Dashboard({ user, onLogout }) {
       .catch((error) => setSharedPageAccessError(error.message));
   }, [isStaff]);
 
-  if (taking) return <TakeQuiz attemptId={taking} onExit={() => { setTaking(null); setRefresh((n) => n + 1); setTab('myquizzes'); }} />;
+  if (taking) return <TakeQuiz attemptId={taking} siteSettings={siteSettings} onExit={() => { setTaking(null); setRefresh((n) => n + 1); setTab('myquizzes'); }} />;
 
   const tabs = isStaff
-    ? [['home', 'Home'], ['quizzes', 'Quizzes'], ['grading', 'Grading'], ['reports', 'Reports'], ['questions', 'Questions'], ['classes', 'Classes'], ['users', isAdmin ? 'Users' : 'Students'], ...(isAdmin ? [['solar-module', 'Solar System'], ['india-map', 'India map'], ['shared-pages', 'Shared pages'], ['audit', 'Audit log']] : [])]
+    ? [['home', 'Home'], ['quizzes', 'Quizzes'], ['grading', 'Grading'], ['reports', 'Reports'], ['questions', 'Questions'], ['classes', 'Classes'], ['users', isAdmin ? 'Users' : 'Students'], ...(isAdmin ? [['solar-module', 'Solar System'], ['india-map', 'India map'], ['shared-pages', 'Shared pages'], ['site-settings', 'Website settings'], ['audit', 'Audit log']] : [])]
     : [['home', 'Home'], ['myquizzes', 'My quizzes'], ['results', 'My results'], ...(solarSystemAssigned ? [['solar-learning', 'Learning module'], ['india-map', 'India map']] : []), ...sharedPages.filter((page) => sharedPageIds.includes(page.id)).map((page) => [`shared-page:${page.id}`, page.title])];
-  const MAX_DIRECT_TABS = 6;
+  const MAX_DIRECT_TABS = 9;
   const primaryTabs = tabs.slice(0, Math.min(MAX_DIRECT_TABS, tabs.length));
   const moreTabs = tabs.slice(primaryTabs.length);
   const selectedSharedPage = sharedPages.find((page) => tab === `shared-page:${page.id}` && sharedPageIds.includes(page.id));
@@ -63,8 +65,7 @@ export default function Dashboard({ user, onLogout }) {
           aria-label="Go to dashboard home"
           onClick={() => { setTab('home'); setChangingPassword(false); }}
         >
-          <span className="portal-brand-mark">Q</span>
-          <span>Quiz<span className="portal-brand-light">Portal</span></span>
+          <PortalBrand siteName={siteSettings.siteName} logoUrl={siteSettings.logoUrl} />
         </button>
         <div className="portal-user">
           <span className="portal-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
@@ -120,21 +121,22 @@ export default function Dashboard({ user, onLogout }) {
         )}
         {!changingPassword && tab === 'quizzes' && isStaff && <Quizzes user={user} />}
         {!changingPassword && tab === 'grading' && isStaff && <Grading />}
-        {!changingPassword && tab === 'reports' && isStaff && <Reports user={user} />}
+        {!changingPassword && tab === 'reports' && isStaff && <Reports user={user} answerHistoryAccess={siteSettings.answerHistoryAccess} />}
         {!changingPassword && tab === 'audit' && isAdmin && <AuditLog />}
         {!changingPassword && tab === 'solar-module' && isAdmin && <SolarSystemAssignments />}
         {!changingPassword && tab === 'shared-pages' && isAdmin && <SharedPageAssignments />}
+        {!changingPassword && tab === 'site-settings' && isAdmin && <WebsiteSettings settings={siteSettings} onSaved={onSiteSettingsChange} />}
         {!changingPassword && tab === 'solar-learning' && !isStaff && solarSystemAssigned && <SolarSystemModule />}
         {!changingPassword && tab === 'india-map' && (isAdmin || (!isStaff && solarSystemAssigned)) && <SolarSystemModule initialPage={4} />}
         {!changingPassword && SharedPage && <SharedPage />}
         {!changingPassword && tab === 'questions' && isStaff && <Questions user={user} />}
         {!changingPassword && tab === 'classes' && isStaff && <Classes />}
         {!changingPassword && tab === 'users' && isStaff && <Users canManage={isAdmin} currentUserId={user.id} />}
-        {!changingPassword && tab === 'results' && !isStaff && <StudentResults />}
+        {!changingPassword && tab === 'results' && !isStaff && <StudentResults answerHistoryAccess={siteSettings.answerHistoryAccess} />}
         {!changingPassword && tab === 'myquizzes' && !isStaff && <StudentQuizzes key={refresh} onTake={setTaking} />}
         {!isStaff && sharedPageAccessError && <div className="card err" role="alert">Could not check your shared pages: {sharedPageAccessError}</div>}
       </div>
-      <footer className="portal-footer">QuizPortal <span>·</span> Learn at your own pace</footer>
+      <footer className="portal-footer">{siteSettings.siteName} <span>·</span> Learn at your own pace</footer>
     </div>
   );
 }
