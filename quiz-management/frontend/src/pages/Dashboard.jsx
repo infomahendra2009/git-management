@@ -136,7 +136,10 @@ export default function Dashboard({ user, onLogout, siteSettings, onSiteSettings
         {!changingPassword && tab === 'myquizzes' && !isStaff && <StudentQuizzes key={refresh} onTake={setTaking} />}
         {!isStaff && sharedPageAccessError && <div className="card err" role="alert">Could not check your shared pages: {sharedPageAccessError}</div>}
       </div>
-      <footer className="portal-footer">{siteSettings.siteName} <span>·</span> Learn at your own pace</footer>
+      <footer className="portal-footer">
+        {siteSettings.siteName}
+        {siteSettings.footerText && <><span>·</span> {siteSettings.footerText}</>}
+      </footer>
     </div>
   );
 }

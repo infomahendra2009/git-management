@@ -5,7 +5,24 @@ import Dashboard from './pages/Dashboard.jsx';
 import ChangePassword from './pages/ChangePassword.jsx';
 import PwaInstallButton from './pages/PwaInstallButton.jsx';
 
-const defaultSiteSettings = { siteName: 'QuizPortal', logoUrl: '', theme: 'system', answerHistoryAccess: 'staff' };
+const defaultSiteSettings = {
+  siteName: 'QuizPortal',
+  logoUrl: '',
+  theme: 'system',
+  footerText: 'Learn at your own pace',
+  primaryColor: '#635bdb',
+  answerHistoryAccess: 'staff',
+};
+
+function foregroundFor(hex) {
+  const channels = hex.slice(1).match(/.{2}/g)?.map((value) => Number.parseInt(value, 16) / 255);
+  if (!channels || channels.length !== 3) return '#fff';
+  const [red, green, blue] = channels.map((value) => (
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  ));
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return luminance > 0.179 ? '#000' : '#fff';
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -27,8 +44,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (siteSettings.theme === 'system') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.dataset.theme = siteSettings.theme;
+    const root = document.documentElement;
+    if (siteSettings.theme === 'system') root.removeAttribute('data-theme');
+    else root.dataset.theme = siteSettings.theme;
+    root.style.setProperty('--brand', siteSettings.primaryColor);
+    root.style.setProperty('--brand-foreground', foregroundFor(siteSettings.primaryColor));
     document.title = siteSettings.siteName || defaultSiteSettings.siteName;
   }, [siteSettings]);
 

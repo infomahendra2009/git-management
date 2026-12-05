@@ -22,7 +22,12 @@ router.put('/', requireAuth, requireRole('ADMIN'), async (req, res) => {
   await audit(req.user.id, 'WEBSITE_SETTINGS_UPDATED', {
     targetType: 'Setting',
     targetId: settingKey,
-    meta: { siteName: parsed.data.siteName, theme: parsed.data.theme, answerHistoryAccess: parsed.data.answerHistoryAccess },
+    meta: {
+      siteName: parsed.data.siteName,
+      theme: parsed.data.theme,
+      primaryColor: parsed.data.primaryColor,
+      answerHistoryAccess: parsed.data.answerHistoryAccess,
+    },
     ip: req.ip,
   });
   res.json(parsed.data);

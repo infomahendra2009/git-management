@@ -55,7 +55,7 @@ export default function WebsiteSettings({ settings, onSaved }) {
       <div className="card">
         <span className="eyebrow">ADMIN · WEBSITE</span>
         <h1>Website settings</h1>
-        <p className="muted">Update the name, logo, and color theme shown across the website for all users.</p>
+        <p className="muted">Update the name, footer, logo, theme, and primary color shown across the website for all users.</p>
       </div>
 
       <form className="card" onSubmit={save}>
@@ -65,12 +65,25 @@ export default function WebsiteSettings({ settings, onSaved }) {
             <input id="website-name" value={form.siteName} onChange={update('siteName')} maxLength={80} required />
           </div>
           <div>
+            <label htmlFor="website-footer-text">Footer text</label>
+            <input id="website-footer-text" value={form.footerText} onChange={update('footerText')} maxLength={120} placeholder="Learn at your own pace" />
+            <p className="muted">Shown after the website name. Leave blank to show only the name.</p>
+          </div>
+          <div>
             <label htmlFor="website-theme">Website theme</label>
             <select id="website-theme" value={form.theme} onChange={update('theme')}>
               <option value="system">Use device setting</option>
               <option value="light">Light</option>
               <option value="dark">Dark</option>
             </select>
+          </div>
+          <div>
+            <label htmlFor="website-primary-color">Primary color</label>
+            <div className="website-primary-color">
+              <input id="website-primary-color" type="color" value={form.primaryColor} onChange={update('primaryColor')} />
+              <span>{form.primaryColor}</span>
+            </div>
+            <p className="muted">Used for buttons and highlights in both light and dark themes.</p>
           </div>
           <div>
             <label htmlFor="answer-history-access">Who can view submitted answers?</label>
@@ -100,7 +113,7 @@ export default function WebsiteSettings({ settings, onSaved }) {
           )}
         </div>
 
-        <p className="muted">Changes apply to the login page and portal after you save.</p>
+        <p className="muted">Changes apply across the website after you save.</p>
         {error && <div className="err" role="alert">{error}</div>}
         {notice && <div className="ok" role="status">{notice}</div>}
         <button type="submit" disabled={saving || uploading}>{saving ? 'Saving…' : 'Save website settings'}</button>

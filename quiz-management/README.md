@@ -64,6 +64,7 @@ Note: when running directly, add `DATABASE_URL=...` to `backend/.env` (Docker bu
 - Forced password change on first login; admin password reset (temp password shown once)
 - Password login + env-switchable OTP login (console provider; SMS/email providers plug in at `backend/src/services/otp.js`)
 - Rate-limited login, hashed passwords and OTPs, generic errors (no account enumeration), audit log for user changes
+- Website settings: admins can configure the site name, footer text, logo, light/dark theme, and primary color
 
 ### Bulk student upload
 
