@@ -9,14 +9,14 @@ Login by **email, phone or user ID** + password. Optional **OTP** login via `OTP
 cp .env.example .env     # edit passwords, JWT_SECRET, seed admin
 docker volume create quiz-management_mysqldata
 docker volume create quiz-management_uploads
-docker compose up -d --build
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 Open http://localhost:8080 and log in with the seed admin from `.env`
 (default `admin@example.com` / `ChangeMe@123`; you must change it on first login).
 
 Database and uploaded files are stored in the external Docker volumes `quiz-management_mysqldata` and `quiz-management_uploads`. These volume names are fixed and will not change with the project folder name. The initial `docker volume create` commands are safe to rerun: Docker keeps an existing volume and its data. `docker compose down` and `docker compose down --volumes` do not remove external volumes. Do not manually remove these volumes with `docker volume rm` or `docker volume prune`; doing so permanently deletes the associated data. Back up `./backups` separately and keep copies of database backups somewhere outside this computer.
 
-The web container serves HTTP on `WEB_PORT` (default `3000`) and HTTPS on `HTTPS_PORT` (default `3443`). On first startup it creates a local certificate authority and a server certificate for `localhost` and `LOCAL_HTTPS_IP` (default `192.168.137.1`), saved under `frontend/certs/`. Set `LOCAL_HTTPS_IP` in `.env` to the PC's current shared-Wi-Fi IPv4 address before startup if it differs from that default; changing the IP regenerates the server certificate. Restart with `docker compose up -d --build web` after changing the certificate IP.
+The web container serves HTTP on `WEB_PORT` (default `3000`) and HTTPS on `HTTPS_PORT` (default `3443`). On first startup it creates a local certificate authority and a server certificate for `localhost` and `LOCAL_HTTPS_IP` (default `192.168.137.1`), saved under `frontend/certs/`. Set `LOCAL_HTTPS_IP` in `.env` to the PC's current shared-Wi-Fi IPv4 address before startup if it differs from that default; changing the IP regenerates the server certificate. Restart with `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build web` after changing the certificate IP.
 
 On the phone, open `https://192.168.137.1:3443` (replace the address if needed). To let the browser use the microphone, install and trust `frontend/certs/ca.crt` on the phone as a CA certificate, then reopen the HTTPS page and allow microphone access. Transfer the CA certificate to the phone privately (for example, over USB); do not install certificates from an untrusted source. Keep `frontend/certs/ca.key` private and never share it. The HTTP site remains available at `http://192.168.137.1:3000`, but microphone access requires HTTPS. The certificate is local/self-signed and intended for trusted devices on your private network, not public internet deployment.
 
@@ -25,8 +25,8 @@ Open the site in a supported browser and choose **Install app** when the install
 
 The app shell and static assets are available offline after the first visit. Sign-in, quizzes, and other data require a network connection; private API responses are never cached by the service worker.
 
-Toggle OTP: set `OTP_ENABLED=true|false` in `.env`, then `docker compose up -d api`. No frontend rebuild.
-With `OTP_PROVIDER=console`, codes are printed in `docker compose logs api`.
+Toggle OTP: set `OTP_ENABLED=true|false` in `.env`, then run `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d api`. No frontend rebuild.
+With `OTP_PROVIDER=console`, codes are printed in `docker compose -f docker-compose.yml -f docker-compose.build.yml logs api`.
 
 Password reset by email is enabled when `SMTP_HOST` and `SMTP_FROM` are configured in `.env`. Configure the SMTP credentials (`SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`) for your mail provider, then rebuild/restart the API. Reset codes expire after 15 minutes by default and are limited to 5 verification attempts; override with `PASSWORD_RESET_EXPIRY_MINUTES` and `PASSWORD_RESET_MAX_ATTEMPTS`.
 
@@ -55,6 +55,12 @@ npm install
 npm run dev               # web on :5173 (proxies /api to :4000)
 ```
 Note: when running directly, add `DATABASE_URL=...` to `backend/.env` (Docker builds it automatically).
+
+### Development and production mode
+
+Set `NODE_ENV=development` or `NODE_ENV=production` in the API environment file (`.env` for Docker Compose, or `backend/.env` when running the API directly). The production override file `docker-compose.build.yml` sets `NODE_ENV=production` for the API, overriding the value in `.env`. Use it for Docker builds/deployments; it enables the production configuration checks, including the strong `JWT_SECRET` requirement.
+
+The frontend mode follows its command: `npm run dev` starts Vite in development mode, while `npm run build` creates the production site. The Docker web image always serves that production build; changing the API's `NODE_ENV` does not switch the frontend container into Vite development mode.
 
 ## Phase 1 includes
 - Roles and permissions: admin manages users; teacher sees students; student sees own profile
@@ -116,14 +122,14 @@ Not in the app: per-question time limits during a quiz, immediate right/wrong fe
 ### Migrations (do this once after your first start)
 The first start creates the tables with `prisma db push`. Before going live, switch to migrations:
 ```bash
-docker compose exec api npm run migrate:baseline     # writes backend/prisma/migrations/00000000000000_init
+docker compose -f docker-compose.yml -f docker-compose.build.yml exec api npm run migrate:baseline     # writes backend/prisma/migrations/00000000000000_init
 git add backend/prisma/migrations && git commit -m "Baseline migration"
 ```
 From then on the API applies migrations automatically when it starts (`prisma migrate deploy`). After you change `backend/prisma/schema.prisma`:
 ```bash
-docker compose exec api npm run migrate:new -- add_something   # writes the SQL for the change
+docker compose -f docker-compose.yml -f docker-compose.build.yml exec api npm run migrate:new -- add_something   # writes the SQL for the change
 # review the SQL, commit it, then restart:
-docker compose up -d --build api
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build api
 ```
 
 ### Backups and restore
