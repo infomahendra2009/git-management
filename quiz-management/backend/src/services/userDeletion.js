@@ -52,9 +52,7 @@ export async function deleteUsersAndRelatedData(tx, userIds, actorId) {
         select: { snapshot: true },
       })
     : [];
-  const settings = media.length
-    ? await tx.setting.findMany({ select: { value: true } })
-    : [];
+  const settings = await tx.setting.findMany({ select: { key: true, value: true } });
   const retainedMediaIds = new Set();
   const markReferencedMedia = (value) => {
     if (typeof value !== 'string') return;
@@ -69,19 +67,38 @@ export async function deleteUsersAndRelatedData(tx, userIds, actorId) {
   questionSnapshots.forEach(({ snapshot }) => markReferencedMedia(JSON.stringify(snapshot)));
   settings.forEach(({ value }) => markReferencedMedia(JSON.stringify(value)));
 
-  await tx.quizAssignment.deleteMany({ where: { studentId: { in: userIds } } });
-  await tx.classMember.deleteMany({ where: { studentId: { in: userIds } } });
+  let removedSharedPageStudentAssignments = 0;
+  let removedSharedPageClassAssignments = 0;
+  for (const setting of settings) {
+    if (!setting.key.startsWith('shared-page:') || !setting.value || typeof setting.value !== 'object' || Array.isArray(setting.value)) continue;
+    const assignedStudents = Array.isArray(setting.value.studentIds) ? setting.value.studentIds : [];
+    const assignedClasses = Array.isArray(setting.value.classIds) ? setting.value.classIds : [];
+    const studentIdsToKeep = assignedStudents.filter((id) => !userIds.includes(id));
+    const classIdsToKeep = assignedClasses.filter((id) => !classIds.includes(id));
+    const removedStudents = assignedStudents.length - studentIdsToKeep.length;
+    const removedClasses = assignedClasses.length - classIdsToKeep.length;
+    if (!removedStudents && !removedClasses) continue;
+    removedSharedPageStudentAssignments += removedStudents;
+    removedSharedPageClassAssignments += removedClasses;
+    await tx.setting.update({
+      where: { key: setting.key },
+      data: { value: { ...setting.value, studentIds: studentIdsToKeep, classIds: classIdsToKeep } },
+    });
+  }
+
+  const removedStudentQuizAssignments = await tx.quizAssignment.deleteMany({ where: { studentId: { in: userIds } } });
+  const removedMemberships = await tx.classMember.deleteMany({ where: { studentId: { in: userIds } } });
   const removedQuizzes = await tx.quiz.deleteMany({ where: { ownerId: { in: userIds } } });
   const removedClasses = await tx.class.deleteMany({ where: { ownerId: { in: userIds } } });
   const removedQuizQuestionLinks = questionIds.length
     ? await tx.quizQuestion.deleteMany({ where: { questionId: { in: questionIds } } })
     : { count: 0 };
   const removedQuestions = await tx.question.deleteMany({ where: { ownerId: { in: userIds } } });
-  await tx.importLog.deleteMany({ where: { ownerId: { in: userIds } } });
-  await tx.solarSystemStudentAssignment.deleteMany({
+  const removedImportLogs = await tx.importLog.deleteMany({ where: { ownerId: { in: userIds } } });
+  const removedStudentModuleAssignments = await tx.solarSystemStudentAssignment.deleteMany({
     where: { OR: [{ studentId: { in: userIds } }, { assignedById: { in: userIds } }] },
   });
-  await tx.solarSystemClassAssignment.deleteMany({ where: { assignedById: { in: userIds } } });
+  const removedClassModuleAssignments = await tx.solarSystemClassAssignment.deleteMany({ where: { assignedById: { in: userIds } } });
   await tx.otpCode.deleteMany({ where: { userId: { in: userIds } } });
   await tx.passwordResetToken.deleteMany({ where: { userId: { in: userIds } } });
   await tx.user.updateMany({ where: { createdById: { in: userIds } }, data: { createdById: null } });
@@ -108,8 +125,15 @@ export async function deleteUsersAndRelatedData(tx, userIds, actorId) {
     deletedClasses: removedClasses.count,
     deletedQuestions: removedQuestions.count,
     removedQuizQuestionLinks: removedQuizQuestionLinks.count,
+    removedStudentQuizAssignments: removedStudentQuizAssignments.count,
+    removedMemberships: removedMemberships.count,
+    removedImportLogs: removedImportLogs.count,
+    removedStudentModuleAssignments: removedStudentModuleAssignments.count,
+    removedClassModuleAssignments: removedClassModuleAssignments.count,
     removedMedia: removedMedia.count,
     retainedMedia: retainedIds.length,
+    removedSharedPageStudentAssignments,
+    removedSharedPageClassAssignments,
   };
   await tx.auditLog.createMany({
     data: users.map((user) => ({

@@ -341,7 +341,13 @@ export default function Users({ canManage, currentUserId }) {
                           disabled={u.id === currentUserId}
                           onClick={() => toggle(u)}
                         >{u.isActive ? 'Disable' : 'Enable'}</ActionButton>
-                        <ActionButton icon="delete" className="danger small user-row-action" tooltip={`Permanently delete ${u.name} and related records`} onClick={() => openDeleteConfirmation([u])}>Delete</ActionButton>
+                        <ActionButton
+                          icon="delete"
+                          className="danger small user-row-action"
+                          tooltip={u.id === currentUserId ? 'You cannot delete your own account' : `Permanently delete ${u.name} and related records`}
+                          disabled={u.id === currentUserId}
+                          onClick={() => openDeleteConfirmation([u])}
+                        >Delete</ActionButton>
                       </div>
                     </td>
                   )}

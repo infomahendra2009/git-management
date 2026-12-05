@@ -59,12 +59,12 @@ Note: when running directly, add `DATABASE_URL=...` to `backend/.env` (Docker bu
 ## Phase 1 includes
 - Roles and permissions: admin manages users; teacher sees students; student sees own profile
 - Unique email, phone and user ID per user; phone mandatory
-- Admin user management: create individual students (a class is required) or add students to a class in bulk from an Excel or CSV file; edit names and mobile numbers, and activate/deactivate selected accounts (admins cannot change their own status)
+- Admin user management: search by name/email/phone/ID and filter by class, role, and account status; create users individually or from a spreadsheet, edit details, activate/deactivate, and delete one or multiple accounts. Deleting users removes their attempts, assignments, owned classes/questions/quizzes, and attempts/results for owned quizzes; referenced images are retained under the deleting admin, and audit logs remain.
 - Login and password-reset forms include accessible show/hide password controls
 - Forced password change on first login; admin password reset (temp password shown once)
 - Password login + env-switchable OTP login (console provider; SMS/email providers plug in at `backend/src/services/otp.js`)
 - Rate-limited login, hashed passwords and OTPs, generic errors (no account enumeration), audit log for user changes
-- Website settings: admins can configure the site name, footer text, logo, light/dark theme, separate full color palettes, and reset theme colors to defaults
+- Website settings: admins can configure the site name, footer text, logo, light/dark theme, select coordinated professional color presets, customize separate full palettes, and reset theme colors to defaults
 
 ### Bulk student upload
 
