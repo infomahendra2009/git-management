@@ -81,7 +81,7 @@ router.get('/attempts/:id/answers', async (req, res) => {
     },
   });
   if (!attempt) return res.status(404).json({ error: 'Submitted attempt not found' });
-  res.json(answerHistoryPayload(attempt));
+  res.json(answerHistoryPayload(attempt, { includeCorrectAnswers: true }));
 });
 
 // ---------- overview ----------

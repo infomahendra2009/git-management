@@ -76,12 +76,18 @@ test('answer history contains submitted answers without answer keys', () => {
   const attempt = {
     id: 'attempt-1',
     attemptNo: 2,
-    submittedAt: new Date('2026-01-01T00:00:00Z'),
+    startedAt: new Date('2026-01-01T00:00:00Z'),
+    submittedAt: new Date('2026-01-01T00:10:00Z'),
+    score: 8,
+    maxScore: 10,
+    percent: 80,
+    passed: true,
     quiz: { title: 'Maths' },
     student: { name: 'Aarav', userCode: '12' },
     questions: [
       {
         position: 0,
+        isCorrect: true,
         snapshot: {
           type: 'MULTIPLE_CHOICE',
           text: 'Pick the right answer',
@@ -96,6 +102,28 @@ test('answer history contains submitted answers without answer keys', () => {
         snapshot: { type: 'ESSAY', text: 'Explain', options: [], explanation: 'Secret key' },
         answer: { text: 'My response' },
       },
+      {
+        position: 2,
+        isCorrect: false,
+        snapshot: { type: 'TRUE_FALSE', text: 'The statement is true.', options: [], tfAnswer: false },
+        answer: { value: true },
+      },
+      {
+        position: 3,
+        isCorrect: true,
+        snapshot: { type: 'TEXT_INPUT', text: 'Name the gas.', options: [], acceptedAnswers: ['Oxygen', 'O2'] },
+        answer: { text: 'Oxygen' },
+      },
+      {
+        position: 4,
+        isCorrect: true,
+        snapshot: {
+          type: 'MULTIPLE_SELECT',
+          text: 'Select all correct options.',
+          options: [{ text: 'A', isCorrect: true }, { text: 'B', isCorrect: false }, { text: 'C', isCorrect: true }],
+        },
+        answer: { choices: ['0', '2'] },
+      },
     ],
   };
   const history = answerHistoryPayload(attempt);
@@ -103,6 +131,18 @@ test('answer history contains submitted answers without answer keys', () => {
   assert.equal(history.questions[1].answerText, 'My response');
   assert.ok(!JSON.stringify(history).includes('isCorrect'));
   assert.ok(!JSON.stringify(history).includes('Secret key'));
+
+  const review = answerHistoryPayload(attempt, { includeCorrectAnswers: true });
+  assert.equal(review.correctAnswersVisible, true);
+  assert.equal(review.score, 8);
+  assert.equal(review.percent, 80);
+  assert.equal(review.timeTakenSeconds, 600);
+  assert.equal(review.questions[0].isCorrect, true);
+  assert.equal(review.questions[0].correctAnswerText, 'Chosen');
+  assert.equal(review.questions[1].correctAnswerText, '');
+  assert.equal(review.questions[2].correctAnswerText, 'False');
+  assert.equal(review.questions[3].correctAnswerText, 'Oxygen, O2');
+  assert.equal(review.questions[4].correctAnswerText, 'A, C');
 });
 
 test('answer validation', () => {

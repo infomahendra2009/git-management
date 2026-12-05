@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, download } from '../api.js';
 import { Stat, Bars, Histogram, Trend } from './Charts.jsx';
 import AttemptAnswerHistory from './AttemptAnswerHistory.jsx';
@@ -70,7 +70,7 @@ function Overview({ go }) {
 }
 
 /* ---------- Quiz report ---------- */
-function QuizReport({ quizId: initial, go }) {
+function QuizReport({ quizId: initial, go, onOpenAnswers, canViewAnswers }) {
   const [quizzes, setQuizzes] = useState([]);
   const [quizId, setQuizId] = useState(initial || '');
   const [basis, setBasis] = useState('best');
@@ -124,16 +124,17 @@ function QuizReport({ quizId: initial, go }) {
             <h3>Students ({r.results.length})</h3>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Student</th><th>ID</th><th>Attempt</th><th>Score</th><th>%</th><th>Result</th><th>Time</th><th>Submitted</th></tr></thead>
+                <thead><tr><th>Student</th><th>ID</th><th>Attempt</th><th>Score</th><th>%</th><th>Result</th><th>Time</th><th>Submitted</th>{canViewAnswers && <th>Answers</th>}</tr></thead>
                 <tbody>
                   {r.results.map((x) => (
                     <tr key={x.attemptId}>
                       <td><button className="linkbtn" onClick={() => go('student', { studentId: x.studentId })}>{x.student}</button></td>
                       <td>{x.userCode}</td><td>#{x.attemptNo}{x.autoSubmitted ? ' (auto)' : ''}</td><td>{x.score}/{x.maxScore}</td><td>{x.percent}</td>
                       <td><Result passed={x.passed} /></td><td>{mins(x.timeTakenSeconds)}</td><td>{when(x.submittedAt)}</td>
+                      {canViewAnswers && <td><button type="button" className="secondary small" onClick={() => onOpenAnswers(x.attemptId)}>Review</button></td>}
                     </tr>
                   ))}
-                  {r.results.length === 0 && <tr><td colSpan={8} className="muted">No submitted attempts yet</td></tr>}
+                  {r.results.length === 0 && <tr><td colSpan={canViewAnswers ? 9 : 8} className="muted">No submitted attempts yet</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -167,12 +168,17 @@ function QuizReport({ quizId: initial, go }) {
 }
 
 /* ---------- Student report ---------- */
-export function StudentBody({ r, answerHistoryAccess = 'staff', viewerRole = 'STUDENT' }) {
-  const [expandedAttemptId, setExpandedAttemptId] = useState('');
+export function StudentBody({ r, answerHistoryAccess = 'staff', viewerRole = 'STUDENT', onOpenAnswers }) {
+  const [quizFilter, setQuizFilter] = useState('');
+  const [resultFilter, setResultFilter] = useState('all');
   const canViewAnswers = viewerRole === 'ADMIN'
     || (viewerRole === 'TEACHER' && answerHistoryAccess !== 'admin')
     || (viewerRole === 'STUDENT' && answerHistoryAccess === 'all');
-  const endpoint = viewerRole === 'STUDENT' ? '/student/attempts' : '/reports/attempts';
+  const quizzes = [...new Map(r.attempts.map((attempt) => [attempt.quizId, attempt.quizTitle])).entries()];
+  const attempts = r.attempts.filter((attempt) => (
+    (!quizFilter || attempt.quizId === quizFilter)
+    && (resultFilter === 'all' || (resultFilter === 'passed' ? attempt.passed : !attempt.passed))
+  ));
   const s = r.summary;
   return (
     <>
@@ -194,23 +200,35 @@ export function StudentBody({ r, answerHistoryAccess = 'staff', viewerRole = 'ST
         <div className="card"><h3>By difficulty</h3><Bars items={r.difficulty.map((c) => ({ label: c.name, value: c.percent }))} /></div>
       </div>
       <div className="card">
-        <h3>Attempts</h3>
+        <div className="attempt-filter-heading">
+          <div><h3>Attempts</h3><span className="muted">Showing {attempts.length} of {r.attempts.length} attempts</span></div>
+          <div className="attempt-filter-controls">
+            <label>Quiz
+              <select value={quizFilter} onChange={(event) => setQuizFilter(event.target.value)}>
+                <option value="">All quizzes</option>
+                {quizzes.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+              </select>
+            </label>
+            <label>Result
+              <select value={resultFilter} onChange={(event) => setResultFilter(event.target.value)}>
+                <option value="all">All results</option>
+                <option value="passed">Passed</option>
+                <option value="failed">Failed</option>
+              </select>
+            </label>
+          </div>
+        </div>
         <div className="table-wrap">
           <table>
             <thead><tr><th>Quiz</th><th>#</th><th>Submitted</th><th>Score</th><th>%</th><th>Result</th><th>Time</th>{canViewAnswers && <th>Answers</th>}</tr></thead>
             <tbody>
-              {r.attempts.map((a) => (
-                <Fragment key={a.id}>
-                  <tr>
-                    <td>{a.quizTitle}</td><td>{a.attemptNo}</td><td>{when(a.submittedAt)}</td><td>{a.score}/{a.maxScore}</td><td>{a.percent}</td><td><Result passed={a.passed} /></td><td>{mins(a.timeTakenSeconds)}</td>
-                    {canViewAnswers && <td><button type="button" className="secondary small" aria-expanded={expandedAttemptId === a.id} onClick={() => setExpandedAttemptId((current) => current === a.id ? '' : a.id)}>{expandedAttemptId === a.id ? 'Hide answers' : 'View answers'}</button></td>}
-                  </tr>
-                  {canViewAnswers && expandedAttemptId === a.id && (
-                    <tr><td colSpan={8}><AttemptAnswerHistory attemptId={a.id} endpoint={endpoint} /></td></tr>
-                  )}
-                </Fragment>
+              {attempts.map((a) => (
+                <tr key={a.id}>
+                  <td>{a.quizTitle}</td><td>{a.attemptNo}</td><td>{when(a.submittedAt)}</td><td>{a.score}/{a.maxScore}</td><td>{a.percent}</td><td><Result passed={a.passed} /></td><td>{mins(a.timeTakenSeconds)}</td>
+                  {canViewAnswers && <td><button type="button" className="secondary small" onClick={() => onOpenAnswers(a.id)}>Review answers</button></td>}
+                </tr>
               ))}
-              {r.attempts.length === 0 && <tr><td colSpan={canViewAnswers ? 8 : 7} className="muted">No submitted attempts</td></tr>}
+              {attempts.length === 0 && <tr><td colSpan={canViewAnswers ? 8 : 7} className="muted">No attempts match these filters</td></tr>}
             </tbody>
           </table>
         </div>
@@ -219,7 +237,7 @@ export function StudentBody({ r, answerHistoryAccess = 'staff', viewerRole = 'ST
   );
 }
 
-function StudentReport({ studentId: initial, answerHistoryAccess, viewerRole }) {
+function StudentReport({ studentId: initial, answerHistoryAccess, viewerRole, onOpenAnswers }) {
   const [studentId, setStudentId] = useState(initial || '');
   const [q, setQ] = useState('');
   const [list, setList] = useState([]);
@@ -251,7 +269,7 @@ function StudentReport({ studentId: initial, answerHistoryAccess, viewerRole }) 
         {err && <div className="err">{err}</div>}
       </div>
       {r && <><div className="card"><h3>{r.student.name} <span className="muted">{r.student.userCode} · {r.student.email} · {r.student.phone}</span></h3>
-        <p className="muted">{`Includes attempts on your quizzes only (admins see all quizzes).`}</p></div><StudentBody r={r} answerHistoryAccess={answerHistoryAccess} viewerRole={viewerRole} /></>}
+        <p className="muted">{`Includes attempts on your quizzes only (admins see all quizzes).`}</p></div><StudentBody r={r} answerHistoryAccess={answerHistoryAccess} viewerRole={viewerRole} onOpenAnswers={onOpenAnswers} /></>}
     </>
   );
 }
@@ -344,7 +362,13 @@ function TeacherReport() {
 export default function Reports({ user, answerHistoryAccess = 'staff' }) {
   const [view, setView] = useState({ name: 'overview' });
   const go = (name, extra = {}) => setView({ name, ...extra });
+  const openAnswers = (attemptId) => setView({ name: 'answers', attemptId, returnView: view });
+  const canViewAnswers = user.role === 'ADMIN'
+    || (user.role === 'TEACHER' && answerHistoryAccess !== 'admin');
   const tabs = [['overview', 'Overview'], ['quiz', 'By quiz'], ['student', 'By student'], ['class', 'By class'], ...(user.role === 'ADMIN' ? [['teacher', 'By teacher']] : [])];
+  if (view.name === 'answers') {
+    return <AttemptAnswerHistory attemptId={view.attemptId} endpoint="/reports/attempts" onBack={() => setView(view.returnView || { name: 'overview' })} />;
+  }
   return (
     <>
       <div className="subtabs report-tabs" role="tablist" aria-label="Report views">
@@ -365,8 +389,8 @@ export default function Reports({ user, answerHistoryAccess = 'staff' }) {
       </div>
       <div id="report-tab-panel" role="tabpanel" aria-labelledby={`report-tab-${view.name}`}>
         {view.name === 'overview' && <Overview go={go} />}
-        {view.name === 'quiz' && <QuizReport key={view.quizId || 'q'} quizId={view.quizId} go={go} />}
-        {view.name === 'student' && <StudentReport key={view.studentId || 's'} studentId={view.studentId} answerHistoryAccess={answerHistoryAccess} viewerRole={user.role} />}
+        {view.name === 'quiz' && <QuizReport key={view.quizId || 'q'} quizId={view.quizId} go={go} onOpenAnswers={openAnswers} canViewAnswers={canViewAnswers} />}
+        {view.name === 'student' && <StudentReport key={view.studentId || 's'} studentId={view.studentId} answerHistoryAccess={answerHistoryAccess} viewerRole={user.role} onOpenAnswers={openAnswers} />}
         {view.name === 'class' && <ClassReport />}
         {view.name === 'teacher' && user.role === 'ADMIN' && <TeacherReport />}
       </div>

@@ -25,7 +25,7 @@ router.put('/', requireAuth, requireRole('ADMIN'), async (req, res) => {
     meta: {
       siteName: parsed.data.siteName,
       theme: parsed.data.theme,
-      primaryColor: parsed.data.primaryColor,
+      themeColors: parsed.data.themeColors,
       answerHistoryAccess: parsed.data.answerHistoryAccess,
     },
     ip: req.ip,

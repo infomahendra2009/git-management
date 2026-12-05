@@ -115,7 +115,7 @@ router.get('/attempts/:id/answers', async (req, res) => {
   if (!isReleased(attempt, attempt.quiz)) {
     return res.status(403).json({ error: 'Answer history is available after results are released' });
   }
-  res.json(answerHistoryPayload(attempt));
+  res.json(answerHistoryPayload(attempt, { includeCorrectAnswers: attempt.quiz.showCorrectAnswers }));
 });
 
 async function loadAttempt(req) {

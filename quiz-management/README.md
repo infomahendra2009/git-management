@@ -64,7 +64,7 @@ Note: when running directly, add `DATABASE_URL=...` to `backend/.env` (Docker bu
 - Forced password change on first login; admin password reset (temp password shown once)
 - Password login + env-switchable OTP login (console provider; SMS/email providers plug in at `backend/src/services/otp.js`)
 - Rate-limited login, hashed passwords and OTPs, generic errors (no account enumeration), audit log for user changes
-- Website settings: admins can configure the site name, footer text, logo, light/dark theme, and primary color
+- Website settings: admins can configure the site name, footer text, logo, light/dark theme, separate full color palettes, and reset theme colors to defaults
 
 ### Bulk student upload
 
@@ -87,7 +87,7 @@ In CSV: text-input accepted answers are separated by `|` (or commas if there is 
 - **Taking a quiz (students):** start, resume after refresh or re-login, question palette, flag for review, autosave, countdown timer
 - **Integrity:** the deadline is kept on the server; attempts are auto-submitted when time runs out (also if the browser is closed; a sweep runs every 30 s). During an attempt the API never sends correct answers or explanations. Each attempt keeps its own frozen copy of the questions, so later edits to the question bank never change a grade
 - **Auto-grading:** multiple choice, multiple select (all-or-nothing or partial marks), true/false, text input
-- **Result release (default: manual):** per quiz = manual / immediately / scheduled / never. Staff can release or hide all attempts or single attempts. Students see "Submitted, awaiting release" until released, then score, pass/fail and a review (correct answers and explanations follow the quiz settings)
+- **Result release (default: manual):** per quiz = manual / immediately / scheduled / never. Staff can release or hide all attempts or single attempts. Students see "Submitted, awaiting release" until released, then score, pass/fail and a review (correct answers and explanations follow the quiz settings). Student and staff attempt lists can be filtered by quiz and result; answer reviews open as a separate screen, with question filters and submitted/correct answers shown according to the answer-history access and quiz settings.
 - Safety rules: a question used in a quiz cannot be deleted; a quiz's questions are locked once someone has attempted it
 - Tests: `cd backend && npm install && npm test` (16 tests: grading, no answer leaks, release rules, deadline, CSV)
 

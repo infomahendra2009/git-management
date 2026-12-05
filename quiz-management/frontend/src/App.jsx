@@ -4,14 +4,19 @@ import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ChangePassword from './pages/ChangePassword.jsx';
 import PwaInstallButton from './pages/PwaInstallButton.jsx';
+import { DEFAULT_SITE_SETTINGS, DEFAULT_THEME_COLORS } from './themeDefaults.js';
 
-const defaultSiteSettings = {
-  siteName: 'QuizPortal',
-  logoUrl: '',
-  theme: 'system',
-  footerText: 'Learn at your own pace',
-  primaryColor: '#635bdb',
-  answerHistoryAccess: 'staff',
+const CSS_COLOR_VARIABLES = {
+  primary: '--brand',
+  background: '--bg',
+  surface: '--card',
+  text: '--text',
+  muted: '--muted',
+  border: '--border',
+  success: '--success',
+  warning: '--warning',
+  danger: '--danger',
+  info: '--info',
 };
 
 function foregroundFor(hex) {
@@ -27,7 +32,7 @@ function foregroundFor(hex) {
 export default function App() {
   const [user, setUser] = useState(null);
   const [config, setConfig] = useState({ otpEnabled: false, passwordResetEnabled: false });
-  const [siteSettings, setSiteSettings] = useState(defaultSiteSettings);
+  const [siteSettings, setSiteSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -45,11 +50,28 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (siteSettings.theme === 'system') root.removeAttribute('data-theme');
-    else root.dataset.theme = siteSettings.theme;
-    root.style.setProperty('--brand', siteSettings.primaryColor);
-    root.style.setProperty('--brand-foreground', foregroundFor(siteSettings.primaryColor));
-    document.title = siteSettings.siteName || defaultSiteSettings.siteName;
+    const systemTheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const applyTheme = () => {
+      const activeTheme = siteSettings.theme === 'system'
+        ? (systemTheme?.matches ? 'dark' : 'light')
+        : siteSettings.theme;
+      if (siteSettings.theme === 'system') root.removeAttribute('data-theme');
+      else root.dataset.theme = siteSettings.theme;
+      const colors = siteSettings.themeColors?.[activeTheme] || DEFAULT_THEME_COLORS[activeTheme];
+      Object.entries(CSS_COLOR_VARIABLES).forEach(([key, variable]) => root.style.setProperty(variable, colors[key]));
+      root.style.setProperty('--brand-foreground', foregroundFor(colors.primary));
+      root.style.setProperty('--portal-ink', colors.text);
+      root.style.setProperty('--portal-lilac', `color-mix(in srgb, ${colors.primary} 11%, ${colors.surface})`);
+      root.style.setProperty('--success-foreground', foregroundFor(colors.success));
+      root.style.setProperty('--warning-foreground', foregroundFor(colors.warning));
+      root.style.setProperty('--danger-foreground', foregroundFor(colors.danger));
+      root.style.setProperty('--info-foreground', foregroundFor(colors.info));
+      document.title = siteSettings.siteName || DEFAULT_SITE_SETTINGS.siteName;
+    };
+    applyTheme();
+    if (siteSettings.theme !== 'system' || !systemTheme) return undefined;
+    systemTheme.addEventListener?.('change', applyTheme);
+    return () => systemTheme.removeEventListener?.('change', applyTheme);
   }, [siteSettings]);
 
   const onLogin = ({ token, user }) => { setToken(token); setUser(user); };
