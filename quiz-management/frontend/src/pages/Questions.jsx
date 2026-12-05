@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
 import QuestionForm from './QuestionForm.jsx';
 import ImportCsv from './ImportCsv.jsx';
 
@@ -81,7 +82,7 @@ export default function Questions({ user }) {
     <>
       <div className="subtabs">
         <button className={view.name === 'list' ? '' : 'secondary'} onClick={() => setView({ name: 'list' })}>Question bank</button>
-        <button className={view.name === 'form' && !view.id ? '' : 'secondary'} onClick={() => setView({ name: 'form' })}>+ New question</button>
+        <ActionButton icon="add" className={view.name === 'form' && !view.id ? '' : 'secondary'} onClick={() => setView({ name: 'form' })}>New question</ActionButton>
         <button className={view.name === 'import' ? '' : 'secondary'} onClick={() => setView({ name: 'import' })}>CSV import / export</button>
       </div>
 
@@ -145,9 +146,9 @@ export default function Questions({ user }) {
                     {isAdmin && <td>{r.owner}</td>}
                     <td>
                       <div className="row">
-                        <button className="secondary small" onClick={() => setView({ name: 'form', id: r.id })}>Edit</button>
-                        <button className="secondary small" onClick={() => dup(r)}>Copy</button>
-                        <button className="danger small" onClick={() => remove(r)}>Delete</button>
+                        <ActionButton icon="edit" className="secondary small" onClick={() => setView({ name: 'form', id: r.id })}>Edit</ActionButton>
+                        <ActionButton icon="copy" className="secondary small" onClick={() => dup(r)}>Copy</ActionButton>
+                        <ActionButton icon="delete" className="danger small" onClick={() => remove(r)}>Delete</ActionButton>
                       </div>
                     </td>
                   </tr>

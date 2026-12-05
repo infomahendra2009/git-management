@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
 
 const toLocal = (iso) => {
   if (!iso) return '';
@@ -221,9 +222,9 @@ function QuizQuestions({ quizId, initial, locked, onSaved }) {
             <input type="checkbox" checked={allSelected} disabled={locked || sel.length === 0} onChange={toggleSelectedAll} />
             Select all
           </label>
-          <button type="button" className="danger small" disabled={locked || selectedIds.size === 0} onClick={removeSelected}>
+          <ActionButton icon="delete" className="danger small" disabled={locked || selectedIds.size === 0} onClick={removeSelected}>
             Remove selected{selectedIds.size ? ` (${selectedIds.size})` : ''}
-          </button>
+          </ActionButton>
           {selectedIds.size > 0 && <button type="button" className="secondary small" onClick={() => setSelectedIds(new Set())}>Clear selection</button>}
         </div>
         <div className="table-wrap">
@@ -236,7 +237,7 @@ function QuizQuestions({ quizId, initial, locked, onSaved }) {
                   <td><div className="row">
                     <button disabled={locked} className="secondary small" onClick={() => move(i, -1)}>↑</button>
                     <button disabled={locked} className="secondary small" onClick={() => move(i, 1)}>↓</button>
-                    <button disabled={locked} className="danger small" onClick={() => { setSel(sel.filter((y) => y.id !== x.id)); setSelectedIds((current) => { const next = new Set(current); next.delete(x.id); return next; }); }}>Remove</button>
+                    <ActionButton icon="delete" disabled={locked} className="danger small" onClick={() => { setSel(sel.filter((y) => y.id !== x.id)); setSelectedIds((current) => { const next = new Set(current); next.delete(x.id); return next; }); }}>Remove</ActionButton>
                   </div></td>
                 </tr>
               ))}
@@ -489,7 +490,7 @@ export default function Quizzes({ user }) {
   if (view.name === 'edit') return <QuizEditor key={view.id || 'new'} id={view.id} onBack={() => setView({ name: 'list' })} />;
   return (
     <div className="card">
-      <div className="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>Quizzes</h3><button onClick={() => setView({ name: 'edit' })}>+ New quiz</button></div>
+      <div className="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>Quizzes</h3><ActionButton icon="add" onClick={() => setView({ name: 'edit' })}>New quiz</ActionButton></div>
       {err && <div className="err">{err}</div>}
       <div className="row" style={{ marginTop: 12 }}>
         <select aria-label="Filter by class" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
@@ -516,10 +517,10 @@ export default function Quizzes({ user }) {
                 <td>{r.attempts}</td>
                 {user.role === 'ADMIN' && <td>{r.owner}</td>}
                 <td><div className="row">
-                  <button className="secondary small" onClick={() => setView({ name: 'edit', id: r.id })}>Open</button>
-                  <button className="secondary small" onClick={() => act(() => api(`/quizzes/${r.id}/clone`, { method: 'POST' }))}>Clone</button>
+                  <ActionButton icon="edit" className="secondary small" onClick={() => setView({ name: 'edit', id: r.id })}>Edit</ActionButton>
+                  <ActionButton icon="copy" className="secondary small" onClick={() => act(() => api(`/quizzes/${r.id}/clone`, { method: 'POST' }))}>Copy</ActionButton>
                   {r.attempts > 0 && <button className="secondary small" onClick={() => confirm(`Reset "${r.title}"? This permanently deletes all ${r.attempts} attempt(s), including in-progress work and results, and moves the quiz to draft. Questions, settings, and assignments will be kept.`) && act(() => api(`/quizzes/${r.id}/reset`, { method: 'POST' }))}>Reset attempts</button>}
-                  <button className="danger small" onClick={() => confirm(`Delete "${r.title}" and all its data? This permanently deletes the quiz, its assignments, and all ${r.attempts} attempt(s). Shared question-bank questions will be kept.`) && act(() => api(`/quizzes/${r.id}`, { method: 'DELETE' }))}>Delete all</button>
+                  <ActionButton icon="delete" className="danger small" onClick={() => confirm(`Delete "${r.title}" and all its data? This permanently deletes the quiz, its assignments, and all ${r.attempts} attempt(s). Shared question-bank questions will be kept.`) && act(() => api(`/quizzes/${r.id}`, { method: 'DELETE' }))}>Delete</ActionButton>
                 </div></td>
               </tr>
             ))}

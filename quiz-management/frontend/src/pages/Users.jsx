@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
 
 const empty = { name: '', email: '', phone: '', role: 'STUDENT' };
 
@@ -150,7 +151,7 @@ export default function Users({ canManage, currentUserId }) {
               </select>
             </div>
           </div>
-          <div style={{ marginTop: 14 }}><button>Create user</button></div>
+          <div style={{ marginTop: 14 }}><ActionButton icon="add" type="submit">Create user</ActionButton></div>
         </form>
       )}
 
@@ -208,7 +209,7 @@ export default function Users({ canManage, currentUserId }) {
             <div><label htmlFor="edit-user-phone">Mobile number</label><input id="edit-user-phone" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} required /></div>
           </div>
           <div className="row" style={{ marginTop: 12 }}>
-            <button disabled={editBusy}>{editBusy ? 'Saving…' : 'Save details'}</button>
+            <ActionButton icon="edit" type="submit" disabled={editBusy}>{editBusy ? 'Saving…' : 'Save details'}</ActionButton>
             <button type="button" className="secondary" onClick={() => setEditTarget(null)} disabled={editBusy}>Cancel</button>
           </div>
         </form>
@@ -252,7 +253,7 @@ export default function Users({ canManage, currentUserId }) {
                   {canManage && (
                     <td>
                       <div className="row">
-                        <button className="secondary" onClick={() => { setEditTarget(u); setEditForm({ name: u.name, phone: u.phone || '' }); }}>Edit details</button>
+                        <ActionButton icon="edit" className="secondary" onClick={() => { setEditTarget(u); setEditForm({ name: u.name, phone: u.phone || '' }); }}>Edit details</ActionButton>
                         <button className="secondary" onClick={() => { setErr(''); setResetTarget(u); }}>Reset pw</button>
                         {u.lockedUntil && new Date(u.lockedUntil) > new Date() && <button onClick={() => unlock(u)}>Unlock</button>}
                         <button className={u.isActive ? 'danger' : ''} disabled={u.id === currentUserId} onClick={() => toggle(u)}>{u.isActive ? 'Disable' : 'Enable'}</button>

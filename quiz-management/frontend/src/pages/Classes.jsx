@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import ActionButton from '../components/ActionButton.jsx';
 
 export default function Classes() {
   const [classes, setClasses] = useState([]);
@@ -44,7 +45,7 @@ export default function Classes() {
     <>
       <form className="card" onSubmit={create}>
         <h3>New class / batch</h3>
-        <div className="row"><input placeholder="e.g. Class 10-A" value={name} onChange={(e) => setName(e.target.value)} required /><button>Create</button></div>
+        <div className="row"><input placeholder="e.g. Class 10-A" value={name} onChange={(e) => setName(e.target.value)} required /><ActionButton icon="add" type="submit">Create</ActionButton></div>
       </form>
       {err && <div className="card err">{err}</div>}
       <div className="card">
@@ -54,7 +55,7 @@ export default function Classes() {
             <tbody>
               {classes.map((c) => (
                 <tr key={c.id}><td>{c.name}</td><td>{c.members}</td><td>{c.owner}</td>
-                  <td><div className="row"><button className="secondary small" onClick={() => open(c)}>Manage students</button><button className="danger small" onClick={() => remove(c)}>Delete</button></div></td></tr>
+                  <td><div className="row"><ActionButton icon="edit" className="secondary small" onClick={() => open(c)}>Manage students</ActionButton><ActionButton icon="delete" className="danger small" onClick={() => remove(c)}>Delete</ActionButton></div></td></tr>
               ))}
               {classes.length === 0 && <tr><td colSpan={4} className="muted">No classes yet</td></tr>}
             </tbody>

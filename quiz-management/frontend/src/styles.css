@@ -53,6 +53,8 @@ textarea { width:100%; padding:10px; border:1px solid var(--border); border-radi
 .subtabs { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
 .errlist { max-height:220px; overflow:auto; font-size:14px; padding-left:18px; margin:8px 0; }
 .small { padding:6px 10px; font-size:13px; }
+.action-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.action-button svg { width:16px; height:16px; flex:0 0 16px; }
 .choice { display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; cursor:pointer; }
 .choice input { width:auto; margin-top:3px; }
 .choice.sel { border-color:var(--brand); }
